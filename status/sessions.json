@@ -47,8 +47,8 @@
    "title": "6. Datasheet 자동 검토",
    "bucket": "COMPLETED",
    "updated": "2026-11-28T10:15:56Z",
-   "recent": "429a00ad valve58 — PDS 제목별 · 골라서 · 전체 보기 · 여러 PDS 한 표 · 예전 PDS 자동 다시 읽기. valve46~58 회사 미전달 — 사용자 요청 시 hotfix152",
-   "needs": "S1: CO2 PJT > PDS 분석 메뉴(route pdsv) 반영 · 사용자: hotfix152 결정"
+   "recent": "429a00ad valve58 — PDS 분석 화면 (valve46~58). hotfix152 로 회사 업데이트에 실림",
+   "needs": "회사: PDS 두 Rev. 로 확인 · S1: 대시보드 pdsv 메뉴 반영 대기"
   },
   "S7": {
    "id": "session_01Muj82FVwL2Yt5DTXGPNkcp",
