@@ -926,3 +926,152 @@ tr.link:hover td { background: #f5f8ff; }
 .darea select, .dareasel { padding: 3px 6px; border-radius: 5px; border: 1px solid var(--line, #d7dbe3); font: inherit }
 
 .ixok { color: var(--ok, #15803d); font-weight: 600; white-space: nowrap }
+
+/* valve46 — PDS 분석 (pds.js) */
+.pkpis { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+.pk { background: var(--card, #fff); border: 1px solid var(--line, #dde3ea); border-radius: 10px; padding: 10px 14px; }
+.pkl { font-size: 12px; color: var(--soft, #667); } .pkn { font-size: 26px; font-weight: 700; }
+.pdoc h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .pdoc h3 .sp, .vh .sp { flex: 1; }
+.parea { background: #e8eefb; color: #1f3864; border-radius: 6px; padding: 1px 7px; font-size: 12px; font-weight: 600; }
+.puse { background: #e2efda; color: #375623; border-radius: 6px; padding: 1px 7px; font-size: 12px; }
+.pline { margin: 4px 0 8px; font-size: 13px; }
+.plv { border-radius: 5px; padding: 0 6px; font-size: 11px; font-weight: 700; }
+.plv.lv-h { background: #ffc7ce; color: #9c0006; } .plv.lv-m { background: #ffeb9c; color: #7f6000; } .plv.lv-n { background: #e2efda; color: #375623; }
+.pst { border-radius: 5px; padding: 0 6px; font-size: 11px; font-weight: 600; background: #eee; }
+.pst.st-c { background: #fff2cc; } .pst.st-n { background: #c6e0b4; } .pst.st-d { background: #d9d9d9; } .pst.st-0 { background: #f3f3f3; color: #666; }
+.ptools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 8px; }
+.pchg { display: inline-block; margin: 1px 8px 1px 0; font-size: 12px; white-space: nowrap; } .pchg s { color: #888; }
+.pgrid td, .pgrid th { font-size: 11px; white-space: nowrap; } .pgrid td.pred { color: #c00; font-weight: 600; }
+.ptbl td, .ptbl th { font-size: 12px; white-space: nowrap; }
+.pdet > td { background: #fafbfd; }
+.pdetw { overflow: auto; max-width: calc(100vw - 290px); }
+.pcmp td:nth-child(5) { min-width: 380px; }
+.ptbl td:nth-child(5) { white-space: normal; min-width: 220px; max-width: 320px; }
+.pcmp td:nth-child(6) { min-width: 240px; }
+
+/* valve47 — the Excel look of PDS 분석 (pds.js): gridlines · column letters · row numbers · frozen header / Tag */
+.xlwrap { overflow: auto; max-height: calc(100vh - 230px); border: 1px solid #c6c6c6; background: #fff; }
+table.xl { width: max-content; min-width: 0; table-layout: auto; border-collapse: separate; border-spacing: 0; font: 12px/1.35 Calibri, "Segoe UI", "Malgun Gothic", sans-serif; color: #000; }
+table.xl th, table.xl td { border-right: 1px solid #d4d4d4; border-bottom: 1px solid #d4d4d4; padding: 2px 6px; white-space: nowrap; height: 20px; text-align: left; }
+table.xl thead th { position: sticky; z-index: 3; background: #f3f3f3; color: #333; font-weight: 400; text-align: center; }
+table.xl .xlet th { top: 0; height: 18px; font-size: 11px; color: #666; }
+table.xl .xhd th { top: 20px; background: #1f3864; color: #fff; font-weight: 700; white-space: normal; min-width: 64px; max-width: 160px; height: 36px; }
+table.xl .xg { position: sticky; left: 0; z-index: 2; background: #f3f3f3; color: #666; font-weight: 400; text-align: center; min-width: 34px; font-size: 11px; }
+table.xl thead .xg { z-index: 5; }
+table.xl thead .xcorner { background: #e6e6e6; }
+table.xl tbody tr:hover td { background-image: linear-gradient(rgba(33, 115, 70, .06), rgba(33, 115, 70, .06)); }
+table.xl tr.xt > td, table.xl tr.xt > th { border-top: 2px solid #8eaadb; }
+table.xl td.xn { text-align: center; color: #444; }
+table.xl td.xs { font-weight: 600; } table.xl td.xs.st-c { background: #fff2cc; } table.xl td.xs.st-n { background: #c6e0b4; }
+table.xl td.xs.st-d { background: #d9d9d9; } table.xl td.xs.st-0 { color: #666; }
+table.xl td.xtag { font-weight: 700; position: sticky; left: 34px; z-index: 1; background: #fff; }
+table.xl td.xrow { color: #555; }
+table.xl td.xc { background: #ffff00; }                       /* 변경된 셀: 노랑 음영 */
+table.xl td.xr { color: #ff0000; font-weight: 700; }          /* 변경된 값: 붉은 글씨 */
+table.xl tr.xi td { height: 16px; font-size: 11px; font-weight: 700; }
+table.xl td.xl-High { background: #ffc7ce; color: #9c0006; } table.xl td.xl-Med { background: #ffeb9c; color: #7f6000; } table.xl td.xl-Min { background: #e2efda; color: #375623; }
+table.xl td.xo { text-align: center; vertical-align: middle; } table.xl td.xnote { white-space: normal; min-width: 240px; max-width: 360px; vertical-align: middle; }
+table.xl td.xna { color: #888; font-style: italic; }
+table.xtags td:nth-child(6) { white-space: normal; min-width: 180px; max-width: 240px; }
+.xleg { font-size: 12px; } .xleg i.xc { background: #ffff00; border: 1px solid #d4d4d4; font-style: normal; padding: 0 8px; } .xleg b.xr { color: #ff0000; margin-left: 10px; }
+.xchk { font-size: 13px; display: inline-flex; gap: 4px; align-items: center; }
+table.xl td.xw { white-space: normal; min-width: 180px; max-width: 240px; }
+table.xl .xg { width: 34px; }
+
+/* valve48 — 변경 Summary (pds.js renderSum) */
+.xh3 { margin: 14px 0 6px; font-size: 14px; }
+table.xl td.xnc { text-align: right; min-width: 54px; font-variant-numeric: tabular-nums; }
+table.xl a.xnum { color: #0563c1; text-decoration: underline; cursor: pointer; font-weight: 700; }
+table.xl .x0 { color: #aaa; }
+table.xl tr.xtot td { background: #f2f2f2; border-top: 2px solid #8eaadb; }
+table.xl td.xg-size { background: #fce4d6; }
+table.xsz td:nth-child(4) { white-space: normal; max-width: 340px; min-width: 220px; }
+.xtwo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } @media (max-width: 1100px) { .xtwo { grid-template-columns: 1fr; } }
+
+/* valve49 — Tag 변경 (user link) */
+.pst.st-r { background: #f8cbad; } table.xl td.xs.st-r { background: #f8cbad; }
+table.xl td.xprev { min-width: 120px; vertical-align: middle; }
+table.xl select.xlink { font-size: 11px; max-width: 170px; padding: 1px 2px; }
+table.xl button.xunl { font-size: 10px; padding: 0 4px; line-height: 14px; }
+.rchips button.on .pst { color: #000; }
+
+/* valve50 — XGrid (xgrid.js): a light spreadsheet — name box · formula bar · letters · row numbers · frozen columns */
+.xgw { border: 1px solid #c6c6c6; background: #fff; margin-bottom: 6px; }
+.xgw.xgcopied .xgs { outline: 2px dashed #217346; outline-offset: -2px; }
+.xgbar { display: flex; align-items: center; gap: 0; border-bottom: 1px solid #d4d4d4; background: #fff; height: 24px; font: 12px Calibri, "Segoe UI", "Malgun Gothic", sans-serif; }
+.xgname { width: 90px; height: 22px; border: 0; border-right: 1px solid #d4d4d4; padding: 0 6px; font: inherit; background: #fff; }
+.xgfxi { color: #888; font-style: italic; padding: 0 8px; border-right: 1px solid #d4d4d4; }
+.xgfx { flex: 1; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xgs { overflow: auto; position: relative; outline: none; contain: strict; }
+table.xgt { table-layout: fixed; border-collapse: separate; border-spacing: 0; font: 12px/1.2 Calibri, "Segoe UI", "Malgun Gothic", sans-serif; color: #000; user-select: none; }
+table.xgt td, table.xgt th { height: 20px; padding: 0 5px; border-right: 1px solid #e1e1e1; border-bottom: 1px solid #e1e1e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; background: #fff; }
+table.xgt thead th { position: sticky; z-index: 3; text-align: center; font-weight: 400; }
+table.xgt tr.xgl th { top: 0; height: 20px; background: #f3f3f3; color: #555; font-size: 11px; cursor: s-resize; }
+table.xgt tr.xgh th { top: 20px; height: 24px; background: #1f3864; color: #fff; font-weight: 700; cursor: s-resize; position: sticky; }
+table.xgt thead th.xghl { background: #d3e8dc; color: #1e6b3f; } table.xgt tr.xgh th.xghl { background: #2f5597; color: #fff; box-shadow: inset 0 -3px #33a065; }
+table.xgt .xgcorner { position: sticky; left: 0; z-index: 5; background: #e6e6e6 !important; cursor: se-resize; }
+table.xgt th.xgn { position: sticky; left: 0; z-index: 2; background: #f3f3f3; color: #666; font-size: 11px; font-weight: 400; text-align: center; cursor: e-resize; }
+table.xgt th.xgn.xghl { background: #d3e8dc; color: #1e6b3f; font-weight: 700; }
+table.xgt td.xfz, table.xgt th.xfz { position: sticky; z-index: 1; } table.xgt thead th.xfz { z-index: 4; }
+table.xgt tbody td.xfz { box-shadow: inset -1px 0 #bfbfbf; }
+table.xgt i.xrz { position: absolute; right: -3px; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 6; }
+table.xgt tr.xgsp td { padding: 0; border: 0; height: auto; background: transparent; }
+table.xgt tbody tr:hover td { background-image: linear-gradient(rgba(33, 115, 70, .05), rgba(33, 115, 70, .05)); }
+table.xgt td.xsel { background-image: linear-gradient(rgba(33, 115, 70, .16), rgba(33, 115, 70, .16)) !important; }
+table.xgt td.xact { box-shadow: inset 0 0 0 2px #217346 !important; }
+table.xgt tr.xt > td, table.xgt tr.xt > th { border-top: 2px solid #8eaadb; }
+table.xgt td.xm { border-top: 0; } table.xgt td.xb { font-weight: 700; } table.xgt td.xn { text-align: center; color: #444; }
+table.xgt td.xs { font-weight: 600; } table.xgt td.st-c { background: #fff2cc; } table.xgt td.st-n { background: #c6e0b4; } table.xgt td.st-d { background: #d9d9d9; }
+table.xgt td.st-r { background: #f8cbad; } table.xgt td.st-0 { color: #666; }
+table.xgt td.xrow { color: #555; }
+table.xgt td.xc { background: #ffff00; }                       /* 변경된 셀: 노랑 음영 */
+table.xgt td.xr { color: #ff0000; font-weight: 700; }          /* 변경된 값: 붉은 글씨 */
+table.xgt td.xl-High { background: #ffc7ce; color: #9c0006; font-weight: 700; } table.xgt td.xl-Med { background: #ffeb9c; color: #7f6000; font-weight: 700; }
+table.xgt td.xl-Min { background: #e2efda; color: #375623; font-weight: 700; }
+table.xgt td.xna { color: #888; font-style: italic; } table.xgt td.xnc { text-align: right; font-variant-numeric: tabular-nums; }
+table.xgt td.x0 { color: #aaa; } table.xgt td.xg-size { background: #fce4d6; } table.xgt tr.xtot td { background: #f2f2f2; border-top: 2px solid #8eaadb; }
+table.xgt td.soft { color: #555; }
+table.xgt a.xnum { color: #0563c1; text-decoration: underline; cursor: pointer; font-weight: 700; }
+table.xgt select.xlink { font-size: 11px; height: 18px; max-width: 150px; padding: 0 2px; }
+table.xgt button.xunl { font-size: 10px; padding: 0 4px; line-height: 14px; height: 16px; }
+table.xgt td.xgh0 { padding: 0; border-right: 0; background: #fff; }
+table.xgt td.xsz { color: #0070c0 !important; font-weight: 700; }   /* valve52: a changed size of the latest Rev. = blue number */
+table.xgt td.xr { color: #ff0000; }
+table.xgt td.xra { text-align: right; }
+.xleg b.xbl { color: #0070c0; margin-left: 10px; }
+
+/* valve53 — side movement in XGrid */
+.xgnav { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border-left: 1px solid #d4d4d4; height: 100%; }
+.xgnav button { font-size: 11px; height: 20px; padding: 0 7px; line-height: 18px; }
+.xgnav select { font-size: 11px; height: 20px; max-width: 190px; padding: 0 2px; }
+.xgs { scroll-behavior: auto; overscroll-behavior: contain; }
+
+/* valve54 — freeze panes */
+table.xgt td.xfzl, table.xgt th.xfzl { box-shadow: inset -2px 0 #7f7f7f !important; }
+table.xgt tbody td.xfzl.xact { box-shadow: inset 0 0 0 2px #217346, inset -3px 0 #7f7f7f !important; }
+.xgfzt { color: #555; font-size: 11px; padding: 0 2px 0 4px; }
+.xgnav .xgfreeze { max-width: 150px; }
+.xgnav button.xgfzb.on { background: #ddebf7; border-color: #2f5597; color: #1f3864; }
+.xgw.xgwarn .xgfreeze { outline: 2px solid #c00; }
+table.xgt td.xsus { color: #c55a11; font-size: 10.5px; font-style: italic; font-weight: 700; background: #fce4d6; }   /* valve55: 변경 의심 */
+table.xgt tr.xsusrow td.xsusv { color: #833c0b; font-style: italic; background: #fffaf5; }   /* valve56: the suspected tag's own values */
+table.xgt tr.xsusrow td.xsusd { background: #fce4d6; font-weight: 700; }
+table.xgt td.xsusr { color: #c55a11; font-style: italic; font-weight: 700; }
+
+/* valve57 — confirm / not-this on a suspect row */
+table.xgt button.xok, table.xgt button.xno { font-size: 10px; height: 17px; line-height: 15px; padding: 0 6px; margin-right: 3px; border-radius: 3px; cursor: pointer; }
+table.xgt button.xok { background: #e2efda; border: 1px solid #70ad47; color: #375623; font-weight: 700; }
+table.xgt button.xno { background: #fff; border: 1px solid #bbb; color: #666; }
+table.xgt .xwhy { color: #c55a11; font-size: 10.5px; font-style: italic; }
+.pst.st-s { background: #fce4d6; color: #c55a11; }
+
+/* valve58 — the PDS selector (title · chosen · all) */
+.pdbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 8px; }
+.pdbar > button, .pdbar .pdc { border: 1px solid #c9d3e3; border-radius: 8px; background: #fff; font-size: 12px; }
+.pdbar > button { padding: 4px 10px; cursor: pointer; } .pdbar > button.on { background: #1f3864; color: #fff; border-color: #1f3864; }
+.pdbar .pdc { display: inline-flex; align-items: center; padding-left: 6px; } .pdbar .pdc.on { background: #ddebf7; border-color: #2f5597; }
+.pdbar .pdc button { border: 0; background: transparent; padding: 4px 9px 4px 4px; cursor: pointer; font-size: 12px; text-align: left; }
+.pdbar .pdc i { font-style: normal; background: #e8eefb; color: #1f3864; border-radius: 5px; padding: 0 5px; font-size: 11px; }
+.pdbar .pdc small { color: #555; font-size: 11px; margin-left: 4px; }
+.ptitle { font-weight: 400; font-size: 12px; color: #444; }
+table.xgt td.xm0 { color: #333; font-size: 11px; }

@@ -436,3 +436,88 @@
 - PDS 읽기: 줄을 칸 안에서만 만듦(다른 칸의 큰 글자가 두 줄을 붙여 'TO DRUM SKIMMED HYDROCARBON' 처럼 순서가 바뀌던 것) · READER_V=3.
   → v2 예시와 3문서 194 Tag 블록 모든 칸 · Summary · Sizing · High 목록 66줄 같음(LibreOffice 재계산). 영어판에 한글 0자.
 - Ball 스냅숏: 3,091 그대로 · 바뀐 2건은 'WATER SOUR' → 'SOUR WATER'(PDF 그대로). 새 기준 snapshot_valve45. 시험 tests/test_valve_pdsrev.py 6개.
+
+## 2026-11-27 · VALVE valve46 — PDS 분석 메뉴 (사용자 "PDS 분석되는 메뉴도 새로 만들자")
+- 새 화면 `?kind=pds` (`app/static/valve/pds.js`): PDS 현황(문서 번호별 올린 Rev. · Tag · On-Off/MOV/CV·PSV 수 · 검토에 쓰는 Rev. · 최신 vs 앞 Rev. 요약 · Excel 한글/English) ·
+  PDS Tag 목록(최신 Rev. 값 그대로 · 찾기 · 문서/구분 거르기) · Rev. 비교(문서 · 이전/최신 Rev. 고르기 · Status/중요도 칩 · 줄 누르면 전체 칸 3행) · PDS 올리기.
+- API: `pds/summary` · `pds/tags` · `pds/compare` (`_pds_groups` · `_pds_pick`) · `pds_revcompare.xlsx?doc_no=&old=&new=`. `pdsrev._rows(scope_only=False)` 로 CV/PSV 표 Tag 도 목록에.
+- 대시보드: 실행 프로젝트 › CO2 PJT › 'PDS 분석' (route pdsv → P&ID 서버 /valve/?kind=pds). 공통 자료 · PDS 올리기 화면에 'PDS 분석 열기 →'.
+- 실 PDS 6권으로 화면 확인(오류 0 · Excel 내려받기). pytest 통과 · Ball 3,091 변화 0 · UI 25/25. 시험 +2 (tests/test_valve_pdsrev.py).
+
+## 2026-11-27 · VALVE valve47 — PDS 분석 화면을 엑셀처럼 (사용자 "좀 더 엑셀스럽게 · 변경된 셀은 노랑색 음영 · 변경된 값은 붉은색")
+- Rev. 비교: Excel 시트와 같은 표(열 문자 A·B·C · 행 번호 · 격자선 · 머리 2줄과 Tag 열 고정 · Tag 당 이전/최신/중요도 3행 · No/Status/Tag/종합/비고 3행 합침).
+  바뀐 칸 = 노랑(#FFFF00) 음영(이전 · 최신 둘 다), 최신의 바뀐 값 = 붉은 굵은 글씨, New 는 최신 값 전체 붉게. 셀에 마우스 → '이전 → 최신 (중요도)'. '바뀐 열만' 보기.
+- PDS Tag 목록도 같은 격자 모양. 파일: app/static/valve/pds.js · valve.css (table.xl). pytest 2,114 · UI 25/25 · 화면 오류 0.
+
+## 2026-11-27 · VALVE valve48 — PDS 분석 '변경 Summary' 메뉴 (사용자 "변경 summary 도 별도 나와야 한다")
+- 새 메뉴 '변경 Summary'(PDS 현황 다음): 1) Rev. 비교 Summary(문서별 Tag 수 · Changed High/Med/Min · No Change · New · Delete · 합계)
+  2) Summary (Sizing 영향) 16줄 3) Line/Valve Size 변경 Tag 목록 4) High 변경 목록 — Excel 과 같은 모양. 숫자를 누르면 Rev. 비교가 그 Tag 들만(또는 그 Status·중요도) 보여 줌.
+- 숫자는 `pdsrev.change_summary`(SIZING 정의 = Excel Sizing 시트 수식과 같은 뜻) · API `GET /projects/{pid}/pds/change_summary`.
+- v2 예시 Excel 과 대조: Summary 3문서 · Sizing 14줄 · High 65줄 모두 같음. pytest 2,115 · UI 25/25 · Ball 3,091 변화 0.
+
+## 2026-11-27 · VALVE valve49 — New 에 이전 Tag 병기 → 'Tag 변경' (사용자 "New 에 이전 tag(분석 결과 Delete)를 병기 · tag 변경으로 관리 · summary 반영")
+- `pdsrev.compare(old, new, links)`: 사용자가 이은 짝만 'Tag 변경'(그 비교에서 새 Tag 가 New 이고 이전 Tag 가 Delete 일 때만 적용) → 칸별 비교 · 중요도 ·
+  New/Delete 에서 빠짐 · counts['Tag 변경'] · Changed(High/Med/Min) 에 포함. 프로그램 추정 없음(valve44 원칙 유지).
+- 저장: 기준 프로젝트 `project_setting` 'pds.links.<doc_no>' · API `PUT /projects/{pid}/pds/links {doc_no, new_tag, old_tag('' = 해제)}` · 감사 기록 'pds-link'.
+- 화면: Rev. 비교에 '이전 Tag' 열(New 줄 = 고르기 · Tag 변경 줄 = 이전 Tag · 지정한 사람/날 · ✕ 해제) · 'Tag 변경' 칩 / 변경 Summary 에 열 · Sizing 줄 · '5. Tag 변경 목록'.
+- Excel: D 열 머리 '(예비)' → '이전 Tag'(영어 'Previous Tag') · Status 'Tag 변경'('Tag Renamed') · Summary 'Tag 변경' 열 · Sizing 줄 추가.
+- 실 PDS: 98ESDV980113 ← 98ESDV980004 지정 → 98 문서 New 24→23 · Delete 14→13 · Tag 변경 1. pytest 2,117 · UI 25/25 · Ball 3,091 변화 0.
+
+## 2026-11-27 · VALVE valve50 — PDS 표: 모든 셀이 살아 있고 가볍게 (사용자 "모든 셀이 살아있어야 하고 매우 가볍게 움직여야 한다")
+- 새 `app/static/valve/xgrid.js`: 셀 고르기(초록 틀) · 드래그/Shift 범위 · 화살표·Tab·Enter·PgUp/Dn·Home/End·Ctrl+방향 · Ctrl+A · Ctrl+C(탭 구분 → Excel 에 붙여넣기) ·
+  열 문자/행 번호 누르면 열·줄 전체 · 머리 끝 끌어 열 너비 · 이름 상자(L23) + fx 줄(바뀐 칸은 '이전 → 최신 (중요도)').
+- 가볍게: 화면에 보이는 줄 + 위아래 14줄, 보이는 열 + 좌우 3열만 그림(줄 높이 고정) · 그 안에서 스크롤하면 다시 그리지 않음 · 한 표에 이벤트 하나 ·
+  거르기·찾기(입력하는 대로)는 서버 다시 읽지 않고 줄만 바꿈. 20,000줄×40열: 만들기 4 ms · 거르기 3 ms · 다시 그리기 약 9 ms(헤드리스 기준).
+- Rev. 비교 · PDS Tag 목록 · 변경 Summary(5개 표) 를 xgrid 로. 3줄 묶음은 rowspan 대신 '합친 모양'(위 칸에만 값, 아래 칸 위 선 없음).
+- pytest 2,118 · UI 25/25 · Ball 3,091 변화 0 · 화면 오류 0.
+
+## 2026-11-27 · VALVE valve51 — 노랑 음영은 최신 값에만 · Size 는 숫자만 파랑 (사용자 요청)
+- Rev. 비교: 바뀐 칸의 노랑 음영을 '최신' 줄에만(이전 줄은 음영 없음). 붉은 글씨 규칙 그대로.
+- Line Size · Valve Size: 따옴표 · inch 표기를 뺀 숫자만(6" → 6 · 3' → 3 · 1-1/2" → 1-1/2), 파랑 굵게 · 오른쪽 맞춤. 최신 줄에서 바뀐 값은 빨강(+노랑).
+  Rev. 비교 · PDS Tag 목록 · 변경 Summary 의 Size/High 목록 모두. 셀을 누르면 fx 줄에 원래 표기(6"). 화면만 — 내려받는 Excel 은 v2 양식 그대로.
+- pytest 2,118 · UI 25/25 · 화면 오류 0.
+
+## 2026-11-27 · VALVE valve52 — Size 파랑은 바뀐 최신 값에만 (사용자 "사이즈 이전 대비 변경되었을 때만 최신 사이즈 변경된 값을 파랑색만, 이전 값은 그대로")
+- Rev. 비교: Line/Valve Size 가 이전 Rev. 대비 바뀐 칸의 '최신' 값만 숫자(6" → 6) · 파랑 굵게(+ 노랑 음영). 이전 값 · 안 바뀐 Size · New Tag 의 Size 는 적힌 그대로(New 는 빨강 규칙 그대로).
+- PDS Tag 목록: Size 원래 표기로 되돌림. 변경 Summary 의 Size · High 목록: 이전 값 그대로, 최신 Size 값만 파랑 숫자. 범례에 '파랑 숫자 = 변경된 Size'.
+- pytest 2,118 · UI 25/25 · 화면 오류 0.
+
+## 2026-11-27 · VALVE valve53 — PDS 표 좌우 이동 (사용자 "좌우로 이동도 가능하게 · 가볍게")
+- xgrid.js: Shift+휠 · 머리(열 문자/이름) 위 휠 = 좌우 · ◀ ▶(한 화면씩) · '열로 가기' 목록(그 열로 가서 셀 고름) · Alt+PgUp/PgDn(Excel 과 같음) · 트랙패드 좌우는 그대로.
+- 가볍게: 열 여유를 좌우 6열로 넓혀 작은 좌우 이동은 다시 그리지 않음(40번 중 3번) · 크게 건너뛸 때 다시 그리기 약 8 ms (20,000줄×40열, 헤드리스).
+- pytest 2,118 · UI 25/25 · 화면 오류 0.
+
+## 2026-11-27 · VALVE valve54 — 열 고정 + 고정 열 기준 좌우 이동 (사용자 "열 고정 기능과 고정된 열을 기준으로 좌우 이동 가능하게")
+- xgrid.js: 표 위 '열 고정' 목록(없음 · A까지 … 마지막 열까지) · ❄ = 고른 셀의 열까지 고정(같은 열에서 다시 누르면 해제) · 고정선(진한 세로선).
+  ◀ ▶ · 열로 가기 · Shift+휠 · 키보드는 고정 열 오른쪽만 움직임. 고정을 바꿔도 보던 첫 열이 제자리. 고정 열이 화면보다 넓으면 막고 fx 줄에 이유.
+- 고른 고정은 표마다 보는 사람 브라우저에 기억(localStorage 'xgrid.freeze.pds.<표>') — 공유 상태 아님. 기본은 Rev. 비교 C(Tag) · Tag 목록 D(Tag).
+- 실 PDS 화면: F(Row)까지 고정 → ▶ · Shift+휠이 그 오른쪽만 이동 · 새로고침 뒤 그대로. pytest 2,118 · UI 25/25 · 화면 오류 0.
+
+## 2026-11-27 · VALVE valve55 — (변경 의심 "…") 표시 (사용자 "Location 과 Line Size 기준으로 … Tag 변경이 의심되면 Tag 밑에 (변경 의심 "")")
+- `pdsrev.compare`: New 와 Delete 중 Location 이 비슷(TO·FROM 등 작은 말 뺀 단어가 짧은 쪽의 60% 이상 겹침)하고 Line Size 가 같으면 서로 이름을 남김(item.suspect).
+  후보가 여럿이면 같은 Line 번호(Class 뺀 번호+Size) · 같은 P&ID 를 1점씩 매겨 서로 가장 맞는 짝만(동점은 모두). **상태는 New/Delete 그대로** — 확정은 '이전 Tag 지정'(valve49).
+- 화면: Tag 밑 칸(2번째 줄)에 주황 (변경 의심 "X") · fx 줄에 근거 · '이전 Tag 지정' 목록 맨 위 '★ 변경 의심'. Excel: 같은 자리(C 열 2번째 줄) · 영어 (suspected rename "X") · 기준 설명에 한 줄.
+- 실 PDS: 999 = 107←002 · 113←008 · 105A/B←105 · 301A←301 · 305A/B←305 (엔지니어 예시와 같음) / 98 = 113←004 · 117←008 · 118←009 (+ 217·317·417←008 동점) /
+  못 잡음: 98 119←010 · 999 118←015 · 119←016 (Location 표현이 많이 바뀜). pytest 2,119 · UI 25/25 · Ball 3,091 변화 0.
+
+## 2026-11-27 · VALVE valve56 — 변경 의심 Tag 의 Process Data 줄 (사용자 "변경 의심 tag 에 대해 이전 · 최신 · 변경 의심 값도 행을 추가 — 프로세스 데이터")
+- `pdsrev.compare`: item.suspect_vals = [{tag, side(old|new), values(모든 칸), diff(이 Tag 값과 다른 칸)}] — New 는 이전 Rev. 의 그 Tag, Delete 는 최신 Rev. 의 그 Tag.
+- 화면: 이전 · 최신 다음에 의심 Tag 마다 '변경 의심' 줄(Tag 칸 ↳ 98ESDV301 · Rev. = 그 값의 Rev. · 값은 주황 기울임 · 다른 칸 주황 음영) → 중요도. 상태 · 개수 그대로.
+- Excel: 같은 줄을 블록에 끼움(No · 종합 · 비고 병합이 블록 줄 수만큼). 집계 수식은 '이전' · '중요도' 줄만 보므로 숫자 변화 없음(재계산 확인).
+- pytest 2,119 · UI 25/25 · Ball 3,091 변화 0 · 화면 오류 0.
+
+## 2026-11-28 · VALVE valve57 — 변경 의심: 정확도 · 한 번에 확정/아님 · 가볍게 (사용자 "더 개선하고 인터랙티브하고 가볍게 정확도를 높여라")
+- 정확도: 변경 의심의 두 번째 근거 = 같은 Line(번호+Size, Class·보온 기호 뺌) + 같은 P&ID. Location 문구가 크게 바뀌어 놓치던 98 119←010 · 999 118←015 · 119←016 이 잡힘
+  (+ 999 117←009). 짝마다 근거(Location · Line Size / Line 번호 · P&ID)를 줄에 표시. 상태는 여전히 New/Delete.
+- 조작: '변경 의심' 줄에 ✓ 확정(= Tag 변경 지정) · ✕ 아님(그 짝 표시 지움 — `pds.links.<doc>` 에 '!새|이전' 로 기록 · API dismiss true/false) · '변경 의심 n' 칩으로 그 Tag 만.
+- 변경 Summary: Sizing 표에 '변경 의심 (미확정)' 줄(화면 — 숫자 누르면 그 Tag 만). Excel 은 그대로.
+- 가볍게: 확정/아님/해제 뒤 화면을 비우지 않고 비교만 다시 읽어 같은 자리(스크롤)에서 이어 봄 · 문서 목록은 다시 읽지 않음.
+- pytest 2,120 · UI 25/25 · Ball 3,091 변화 0 · 화면 오류 0.
+
+## 2026-11-28 · VALVE valve58 — PDS 별 · 선택 · 전체 보기 (사용자 "입력된 pds title 별로 · 사용자 선택별로 또는 전체를 볼 수 있도록")
+- PDS 표지 제목 읽기: `pdsrev.title_of`('PROCESS DATA SHEET …' 줄 + 이어지는 줄) · `read_process_data` 가 title 저장 · READER_V 4(예전 읽음 자동 다시 읽기) · summary 에 title.
+- 선택 막대(`docBar`): [전체 n] + PDS 마다 칩(문서 번호 · Area · 제목의 지역 말). 이름 누르면 그 PDS 만 · 네모(체크)로 여러 개 · 선택은 화면끼리 이어지고 브라우저에 기억.
+  PDS 현황(카드 · KPI) · 변경 Summary(표 5개) · Rev. 비교 · PDS Tag 목록 모두 같은 선택을 따름.
+- Rev. 비교: 하나 고르면 전처럼 이전/최신 Rev. 고르기 · 여러 개/전체는 각 PDS 의 최신 vs 바로 앞 Rev. 을 한 표로(Doc No. 열 추가 · 실 PDS 3권 = 193 Tag · 611줄).
+  '이전 Tag 지정' 목록 · 확정/아님은 그 Tag 의 PDS 안에서만(다른 PDS 의 Delete 는 후보가 아님).
+- pytest 2,121 · UI 25/25 · Ball 3,091 변화 0 · 화면 오류 0.

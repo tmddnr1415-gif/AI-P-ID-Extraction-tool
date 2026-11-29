@@ -154,7 +154,7 @@ def test_workbook_layout_v2_korean(tmp_path):
     wb = _book(tmp_path, "ko")
     assert wb.sheetnames == ["Summary", f"A. {DN}", "High 변경 목록", "Summary (Sizing 영향)"]
     ws = wb[f"A. {DN}"]
-    assert [ws.cell(4, c).value for c in (1, 2, 3, 4, 5, 6, 38, 39)] == ["No", "Status", "Tag", "(예비)", "Rev.", "Row", "중요도(종합)", "비고 / 사유"]
+    assert [ws.cell(4, c).value for c in (1, 2, 3, 4, 5, 6, 38, 39)] == ["No", "Status", "Tag", "이전 Tag", "Rev.", "Row", "중요도(종합)", "비고 / 사유"]
     assert [ws.cell(r, 6).value for r in (5, 6, 7)] == ["이전", "최신", "중요도"] and ws.freeze_panes == "G5"
     assert (ws.cell(5, 2).value, ws.cell(5, 3).value, ws.cell(5, 38).value) == ("Changed", "77XV001", "High")
     assert ws.cell(6, 2).value is None and ws.cell(6, 3).value is None                     # first row only
@@ -168,14 +168,14 @@ def test_workbook_layout_v2_korean(tmp_path):
     hl = wb["High 변경 목록"]
     assert ("77XV001", "Valve Size", '6"', '4"') in {(hl.cell(r, 3).value, hl.cell(r, 5).value, hl.cell(r, 6).value, hl.cell(r, 7).value)
                                                     for r in range(2, hl.max_row + 1)}
-    assert not any("변경 의심" in str(c.value or "") for w in wb for row in w.iter_rows() for c in row)
+    assert not any("의심" in str(ws.cell(r, 2).value or "") for r in range(5, ws.max_row + 1))    # no status is ever a guess
 
 
 def test_workbook_english_same_layout(tmp_path):
     ko, en = _book(tmp_path, "ko"), _book(tmp_path, "en")
     assert en.sheetnames == ["Summary", f"A. {DN}", "High Changes", "Summary (Sizing Impact)"]
     ws = en[f"A. {DN}"]
-    assert [ws.cell(4, c).value for c in (4, 38, 39)] == ["(spare)", "Overall Importance", "Remarks / Reason"]
+    assert [ws.cell(4, c).value for c in (4, 38, 39)] == ["Previous Tag", "Overall Importance", "Remarks / Reason"]
     assert [ws.cell(r, 6).value for r in (5, 6, 7)] == ["Previous", "Latest", "Importance"]
     assert '"Previous"' in en["Summary"].cell(5, 7).value and '"Importance"' in en["Summary (Sizing Impact)"].cell(7, 4).value
     k, e = ko[f"A. {DN}"], ws                                                              # the same cells, the same values
@@ -217,3 +217,218 @@ def test_upload_same_number_compares_and_gives_the_excel(tmp_path, monkeypatch):
     con = api.store.connect()
     P, _ = api._process_for(con, pid)
     assert "77XV200" in P["by_tag"] and "77XV006" not in P["by_tag"]                         # the newest Rev. is what the review uses
+
+
+def test_pds_menu_endpoints(tmp_path, monkeypatch):
+    """valve46 (user 2026-11-27: 'PDS 분석 메뉴'): PDS 현황 · Tag 목록 · Rev. 비교 (any two Revs.) · Excel of one number."""
+    monkeypatch.setenv("PID_DATA_DIR", str(tmp_path / "data"))
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.valve import api
+    app = FastAPI()
+    app.include_router(api.router)
+    c = TestClient(app)
+    pid = c.post("/api/valve/projects", json={"name": "PDS MENU T"}).json()["id"]
+
+    def up(name, data):
+        j = c.post(f"/api/valve/projects/{pid}/upload", data={"kind": "process"}, files=[("files", (name, data, "application/pdf"))]).json()
+        for _ in range(400):
+            if c.get(f"/api/valve/jobs/{j['id']}").json()["status"] == "done":
+                return
+            time.sleep(0.05)
+        raise AssertionError("job did not finish")
+    up(f"{DN}_B.pdf", _pds(OLD, "B"))
+    s = c.get(f"/api/valve/projects/{pid}/pds/summary").json()
+    assert s["totals"] == {"documents": 1, "uploads": 1, "tags": 7, "revised": 0} and s["documents"][0]["compare"] is None
+    assert s["documents"][0]["revs"][0]["sections"] == {"On-Off": 6, "MOV": 1}
+    assert c.get(f"/api/valve/projects/{pid}/pds/compare", params={"doc_no": DN}).status_code == 404
+    up(f"{DN}_C.pdf", _pds(NEW, "C", extra=True))
+    up(f"{DN}_0001_0_Advanced_Copy.pdf", _pds(NEW, "0", extra=True))
+    s = c.get(f"/api/valve/projects/{pid}/pds/summary").json()
+    d = s["documents"][0]
+    assert [r["rev"] for r in d["revs"]] == ["0", "C", "B"] and d["compare"]["counts"]["No Change"] == 8          # 0 vs C: same values
+    t = c.get(f"/api/valve/projects/{pid}/pds/tags").json()
+    assert len(t["rows"]) == 8 and {r["rev"] for r in t["rows"]} == {"0"} and any(f["key"] == "valve_size" for f in t["fields"])
+    ids = {r["rev"]: r["id"] for r in d["revs"]}
+    cm = c.get(f"/api/valve/projects/{pid}/pds/compare", params={"doc_no": DN, "old": ids["B"], "new": ids["0"]}).json()
+    assert (cm["old"]["rev"], cm["new"]["rev"]) == ("B", "0") and cm["counts"]["New"] == 5 and cm["counts"]["Delete"] == 4
+    one = next(i for i in cm["items"] if i["tag"] == "77XV001")
+    assert one["imp"]["valve_size"] == "High" and one["old"]["valve_size"] == '6"' and one["new"]["valve_size"] == '4"'
+    assert "MOV" in next(i for i in cm["items"] if i["tag"] == "77MOV001")["note"]
+    r = c.get(f"/api/valve/projects/{pid}/pds_revcompare.xlsx", params={"lang": "en", "doc_no": DN, "old": ids["B"], "new": ids["0"]})
+    assert r.status_code == 200 and r.headers["x-count"] == "1"
+
+
+def test_pds_page_is_wired():
+    from pathlib import Path
+    js = Path("app/static/valve/pds.js").read_text(encoding="utf-8")
+    vjs = Path("app/static/valve/valve.js").read_text(encoding="utf-8")
+    assert "'pds'" in js and "PDS 현황" in js and "Rev. 비교" in js and "window.PDS = " in js
+    assert "PDSV = ['pdash', 'psum', 'ptags', 'pcmp']" in vjs and "window.PDS?.render" in vjs
+    assert '<script src="pds.js"></script>' in Path("app/static/valve/index.html").read_text(encoding="utf-8")
+    dash = Path("dashboard/dashboard.html").read_text(encoding="utf-8")
+    assert "kind=pds" in dash and "'pdsv'" in dash
+
+
+def test_change_summary_counts(tmp_path):
+    """valve48 (user 2026-11-27: '변경 summary 도 별도로'): the Summary and Sizing sheets' numbers, computed once for the screen."""
+    from app.valve import pdsrev
+    X = pdsrev.change_summary(pdsrev.compare(_parse(tmp_path, "o.pdf", _pds(OLD, "B")), _parse(tmp_path, "n.pdf", _pds(NEW, "0", extra=True))))
+    c = X["counts"]
+    assert (c["old_tags"], c["new_tags"], c["New"], c["Delete"], c["No Change"]) == (7, 8, 5, 4, 1)
+    sz = X["sizing"]
+    assert sz["valve_size"] == ["77XV001", "77XV003"] and sz["line_size"] == ["77XV003"] and sz["delete_mov"] == ["77MOV001"]
+    assert sz["class_rating"] == ["77XV003"] and sz["class_scheme"] == ["77XV001"]          # YC0KL-N → XC0K8 · XC0KL-A → XC0K8
+    assert {r["tag"] for r in X["size"]} == {"77XV001", "77XV003"} and all(r["new"] for r in X["high"])
+    assert [k for k, *_ in pdsrev.SIZING][:3] == ["line_size", "valve_size", "bore"]
+
+
+def test_user_link_makes_a_tag_change(tmp_path):
+    """valve49 (user 2026-11-27): the engineer names a New tag's earlier tag (a Delete) → 'Tag 변경', compared and counted."""
+    import openpyxl
+    from app.valve import pdsrev
+    o, n = _parse(tmp_path, "o.pdf", _pds(OLD, "B")), _parse(tmp_path, "n.pdf", _pds(NEW, "0", extra=True))
+    links = {"77XV104": {"old": "77XV004", "by": "eng", "at": "2026-11-27T10:00:00"},
+             "77XV200": {"old": "77XV001"}}                                                   # 77XV001 is not a Delete: ignored
+    R = pdsrev.compare(o, n, links)
+    st = {i["tag_key"]: i for i in R["items"]}
+    t = st["77XV104"]
+    assert t["status"] == "Tag 변경" and t["old_tag"] == "77XV004" and t["imp"] == {"line_no": "Min", "piping_class": "Med"} and "eng" in t["note"]
+    assert "77XV004" not in st and st["77XV200"]["status"] == "New"
+    assert (R["counts"]["Tag 변경"], R["counts"]["New"], R["counts"]["Delete"]) == (1, 4, 3)
+    X = pdsrev.change_summary(R)
+    assert X["counts"]["Tag 변경"] == 1 and X["sizing"]["renamed"] == ["77XV104"] and X["renamed"][0]["old_tag"] == "77XV004"
+    wb = openpyxl.load_workbook(io.BytesIO(pdsrev.workbook([{"doc_no": DN, "area": "", "old_rev": "B", "new_rev": "0", "old_name": "o", "new_name": "n", "result": R}])))
+    ws = wb[f"A. {DN}"]
+    row = next(r for r in range(5, ws.max_row + 1) if ws.cell(r, 3).value == "77XV104")
+    assert (ws.cell(row, 2).value, ws.cell(row, 4).value) == ("Tag 변경", "77XV004")
+    sm = wb["Summary"]
+    assert sm.cell(4, 13).value == "Tag 변경" and "Tag 변경" in sm.cell(5, 13).value and "Tag 변경" in sm.cell(5, 7).value
+
+
+def test_link_api_round_trip(tmp_path, monkeypatch):
+    monkeypatch.setenv("PID_DATA_DIR", str(tmp_path / "data"))
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.valve import api
+    app = FastAPI()
+    app.include_router(api.router)
+    c = TestClient(app)
+    pid = c.post("/api/valve/projects", json={"name": "PDS LINK T"}).json()["id"]
+
+    def up(name, data):
+        j = c.post(f"/api/valve/projects/{pid}/upload", data={"kind": "process"}, files=[("files", (name, data, "application/pdf"))]).json()
+        for _ in range(400):
+            if c.get(f"/api/valve/jobs/{j['id']}").json()["status"] == "done":
+                return
+            time.sleep(0.05)
+    up(f"{DN}_B.pdf", _pds(OLD, "B"))
+    up(f"{DN}_0001_0_Advanced_Copy.pdf", _pds(NEW, "0", extra=True))
+    r = c.put(f"/api/valve/projects/{pid}/pds/links", json={"doc_no": DN, "new_tag": "77XV-104", "old_tag": "77XV004"}).json()
+    assert r["links"]["77XV104"]["old"] == "77XV004"
+    cm = c.get(f"/api/valve/projects/{pid}/pds/compare", params={"doc_no": DN}).json()
+    assert next(i for i in cm["items"] if i["tag"] == "77XV104")["status"] == "Tag 변경" and cm["counts"]["Delete"] == 3
+    cs = c.get(f"/api/valve/projects/{pid}/pds/change_summary").json()
+    assert cs["documents"][0]["counts"]["Tag 변경"] == 1 and any(r["key"] == "renamed" for r in cs["sizing_rows"])
+    assert c.get(f"/api/valve/projects/{pid}/pds/summary").json()["documents"][0]["compare"]["counts"]["Tag 변경"] == 1
+    c.put(f"/api/valve/projects/{pid}/pds/links", json={"doc_no": DN, "new_tag": "77XV104", "old_tag": ""})
+    cm = c.get(f"/api/valve/projects/{pid}/pds/compare", params={"doc_no": DN}).json()
+    assert next(i for i in cm["items"] if i["tag"] == "77XV104")["status"] == "New" and cm["counts"]["Delete"] == 4
+
+
+def test_xgrid_is_light_and_alive():
+    """valve50 (user 2026-11-27: '모든 셀이 살아 있어야 하고 매우 가볍게'): the PDS screens draw on xgrid.js — only the rows and
+    columns on screen, every cell selectable · keyboard · Ctrl+C · name box / formula bar."""
+    from pathlib import Path
+    g = Path("app/static/valve/xgrid.js").read_text(encoding="utf-8")
+    for must in ("requestAnimationFrame", "ArrowUp", "copy()", "xgname", "xgfx", "data-rz", "selectAll", "setRows", "destroy",
+                 "'wheel'", "xgjump", "xgl1", "xgr1", "e.altKey && (k === 'PageDown'",             # valve53: side movement
+                 "function setFreeze", "xgfreeze", "xgfzb", "localStorage.setItem(FK", "xfzl"):    # valve54: freeze panes
+        assert must in g, must
+    js = Path("app/static/valve/pds.js").read_text(encoding="utf-8")
+    assert js.count("grid('") >= 4 and "window.XGrid(host, { key: 'pds.' + id, ...opt })" in js
+    html = Path("app/static/valve/index.html").read_text(encoding="utf-8")
+    assert html.index('xgrid.js') < html.index('pds.js')
+
+
+def test_suspected_rename_is_a_note_only(tmp_path):
+    """valve55 (user 2026-11-27): a New and a Delete with a similar Location and the same Line Size are marked
+    (변경 의심 "…") under the tag — the status stays New / Delete (valve44: nothing guessed into a status)."""
+    import openpyxl
+    from app.valve import pdsrev
+    old = [("Process Data for On-Off Valve", [
+        _row("77XV010", location="DEHYDRATED CO2 GAS TO 77-V100|A|B", line_no='P7710-10"(XC0KL-A)-N', line_size='10"', pid_no="777-98-PR-PID-00012"),
+        _row("77XV011", location="SOUR WATER TO DRAIN|A|B", line_no='P7711-2"(XC0KL-A)-N', line_size='2"')])]
+    new = [("Process Data for On-Off Valve", [
+        _row("77XV110", location="DEHYDRATED CO2 GAS FROM TEG|CONTACTOR TO 77-V100|B", line_no='P7710-10(XC0K8)N', line_size='10"', pid_no="777-98-PR-PID-00012"),
+        _row("77XV111", location="SOUR WATER TO DRAIN|A|B", line_no='P7799-3"(XC0KL-A)-N', line_size='3"')])]           # other size: no note
+    R = pdsrev.compare(_parse(tmp_path, "o.pdf", _pds(old, "B")), _parse(tmp_path, "n.pdf", _pds(new, "0")))
+    st = {i["tag_key"]: i for i in R["items"]}
+    assert st["77XV110"]["status"] == "New" and st["77XV110"]["suspect"] == ["77XV010"]
+    assert st["77XV010"]["status"] == "Delete" and st["77XV010"]["suspect"] == ["77XV110"]
+    assert "suspect" not in st["77XV111"] and "suspect" not in st["77XV011"]
+    wb = openpyxl.load_workbook(io.BytesIO(pdsrev.workbook([{"doc_no": DN, "area": "", "old_rev": "B", "new_rev": "0", "old_name": "o", "new_name": "n", "result": R}])))
+    ws = wb[f"A. {DN}"]
+    r = next(r for r in range(5, ws.max_row + 1) if ws.cell(r, 3).value == "77XV110")
+    assert ws.cell(r + 1, 3).value == '(변경 의심 "77XV010")' and ws.cell(r, 2).value == "New"
+    # valve56: one more row per suspected tag — its own process data, the differing columns marked
+    sv = st["77XV110"]["suspect_vals"]
+    assert [x["tag"] for x in sv] == ["77XV010"] and sv[0]["side"] == "old" and sv[0]["values"]["line_size"] == '10"'
+    assert "location" in sv[0]["diff"] and "line_size" not in sv[0]["diff"]
+    assert st["77XV010"]["suspect_vals"][0]["side"] == "new"
+    assert [ws.cell(r + j, 6).value for j in range(4)] == ["이전", "최신", "변경 의심", "중요도"]
+    assert ws.cell(r + 2, 3).value == "↳ 77XV010" and ws.cell(r + 2, 5).value == "Rev.B"
+    assert f"A{r}:A{r + 3}" in {str(m) for m in ws.merged_cells.ranges}
+
+
+def test_suspect_by_line_and_dismiss(tmp_path, monkeypatch):
+    """valve57: a reworded Location no longer hides a pair — the same line (number + size) on the same P&ID is a second
+    ground, with its reason; the engineer can mark a suspected pair 'not this' (kept · undoable) or confirm it."""
+    from app.valve import pdsrev
+    old = [("Process Data for On-Off Valve", [
+        _row("77XV020", location="PROPANE REFRIGERANT TO COOLER|A|B", line_no='PR7720-4"(3R1B)-5', line_size='4"', piping_class="3R1B", pid_no="777-98-PR-PID-00011")])]
+    new = [("Process Data for On-Off Valve", [
+        _row("77XV120", location="FROM CHILLER PACKAGE|X|Y", line_no='PR7720-4"(3R1B)-X', line_size='4"', piping_class="3R1B", pid_no="777-98-PR-PID-00011")])]
+    o, n = _parse(tmp_path, "o.pdf", _pds(old, "B")), _parse(tmp_path, "n.pdf", _pds(new, "0"))
+    R = pdsrev.compare(o, n)
+    it = next(i for i in R["items"] if i["tag_key"] == "77XV120")
+    assert it["status"] == "New" and it["suspect"] == ["77XV020"] and it["suspect_vals"][0]["why"] == ["Line 번호 · P&ID"]
+    assert pdsrev.change_summary(R)["sizing"]["suspect"] == ["77XV120"]
+    R2 = pdsrev.compare(o, n, {"!77XV120|77XV020": {"by": "eng"}})                          # 'not this pair'
+    assert all("suspect" not in i for i in R2["items"]) and {i["status"] for i in R2["items"]} == {"New", "Delete"}
+
+    monkeypatch.setenv("PID_DATA_DIR", str(tmp_path / "data"))
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.valve import api
+    app = FastAPI()
+    app.include_router(api.router)
+    c = TestClient(app)
+    pid = c.post("/api/valve/projects", json={"name": "PDS SUS T"}).json()["id"]
+    for name, data in ((f"{DN}_B.pdf", _pds(old, "B")), (f"{DN}_0001_0_x.pdf", _pds(new, "0"))):
+        j = c.post(f"/api/valve/projects/{pid}/upload", data={"kind": "process"}, files=[("files", (name, data, "application/pdf"))]).json()
+        for _ in range(400):
+            if c.get(f"/api/valve/jobs/{j['id']}").json()["status"] == "done":
+                break
+            time.sleep(0.05)
+    sus = lambda: [i.get("suspect") for i in c.get(f"/api/valve/projects/{pid}/pds/compare", params={"doc_no": DN}).json()["items"]]   # noqa: E731
+    assert sus() == [["77XV020"], ["77XV120"]]
+    c.put(f"/api/valve/projects/{pid}/pds/links", json={"doc_no": DN, "new_tag": "77XV120", "old_tag": "77XV020", "dismiss": True})
+    assert sus() == [[], []]
+    c.put(f"/api/valve/projects/{pid}/pds/links", json={"doc_no": DN, "new_tag": "77XV120", "old_tag": "77XV020", "dismiss": False})
+    assert sus() == [["77XV020"], ["77XV120"]]
+
+
+def test_pds_title_and_selector(tmp_path):
+    """valve58 (user 2026-11-28: 'PDS title 별로 · 사용자 선택별로 · 전체'): the cover's own title is read (two lines joined), and
+    the screens carry one PDS selector (all · one · any set)."""
+    from pathlib import Path
+    from app.valve import pdsrev
+    cover = "NOTES\nREV\nPROCESS DATA SHEET FOR ON-OFF VALVE, MOTOR OPERATED VALVE (MOV), CONTROL VALVE &\nPSV FOR TEST PLANT IN AREA NORTH\nTEST AGREEMENT for something\n"
+    assert pdsrev.title_of([cover]) == "PROCESS DATA SHEET FOR ON-OFF VALVE, MOTOR OPERATED VALVE (MOV), CONTROL VALVE & PSV FOR TEST PLANT IN AREA NORTH"
+    assert pdsrev.title_of(["nothing here"]) == "" and pdsrev.title_of([]) == ""
+    P = _parse(tmp_path, "t.pdf", _pds(OLD, "B"))
+    assert P["title"].startswith("PROCESS DATA SHEET FOR ON-OFF VALVE") and P["v"] >= 4
+    js = Path("app/static/valve/pds.js").read_text(encoding="utf-8")
+    assert "function docBar(" in js and js.count("bindDocBar(el,") == 5 and "const inSel = " in js       # 현황 · Summary · Rev. 비교 · Tag 목록
+    assert "CS.flatMap(c => c.items)" in js                                                        # several PDS in one sheet
