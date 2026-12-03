@@ -1,0 +1,152 @@
+"""valve59 — PDS 최종 검토 (PR Review): 이전 · 최신 · 최종 Rev. of one PDS number → the v9 Compare and the Q'ty workbooks
+(user 2026-12-03).  Made-up PDS drawn by tests/test_valve_pdsrev.py (no client data)."""
+from __future__ import annotations
+
+import io
+import time
+
+import openpyxl
+import pymupdf
+
+from tests.test_valve_pdsrev import DN, NEW, OLD, _pds, _row
+
+FINAL = [("Process Data for On-Off Valve", NEW[0][1][:6] + [_row("77XV200", line_no='P7799-2"(XC0KL-A)-N', line_size='2"', valve_size='3"')]),
+         ("Process Data for Motor Operated Valve", [_row("77MOV001", line_no='P7790-6"(XC0KL-A)-N')])]
+
+
+def _with_missing(data: bytes, note: str, as_annot: bool) -> bytes:
+    doc = pymupdf.open(stream=data, filetype="pdf")
+    pg = doc[1]
+    if as_annot:
+        pg.add_freetext_annot(pymupdf.Rect(700, 20, 900, 50), note, fontsize=6, text_color=(0, 0, 1))
+    else:
+        pg.insert_text((700, 40), note, fontsize=6, color=(0, 0, 1))
+    out = doc.tobytes()
+    doc.close()
+    return out
+
+
+def _parse(tmp_path, name, data):
+    from app.valve import process
+    f = tmp_path / name
+    f.write_bytes(data)
+    return process.read_process_data(str(f))
+
+
+def _three(tmp_path):
+    prev = _parse(tmp_path, "b.pdf", _pds(OLD, "B"))
+    lat = _parse(tmp_path, "0.pdf", _pds(NEW, "0", extra=True))
+    fin = _parse(tmp_path, "adv.pdf", _with_missing(_pds(FINAL, "0", extra=True), "77MOV002 is missing", as_annot=True))
+    return prev, lat, fin
+
+
+def test_missing_note_is_read_from_text_and_comment_boxes(tmp_path):
+    from app.valve import prreview
+    assert prreview.missing_of("98MOV303 is missing · 98 ESDV-110 A is missing") == ["98MOV303", "98ESDV110A"]
+    t = _parse(tmp_path, "t.pdf", _with_missing(_pds(FINAL, "0"), "77XV900 is missing", as_annot=False))
+    a = _parse(tmp_path, "a.pdf", _with_missing(_pds(FINAL, "0"), "77MOV002 is missing", as_annot=True))
+    assert t["missing"] == ["77XV900"] and a["missing"] == ["77MOV002"] and a["v"] >= 5
+
+
+def test_three_rev_review_statuses_numbering_and_hold(tmp_path):
+    from app.valve import prreview
+    prev, lat, fin = _three(tmp_path)
+    R = prreview.review(prev, lat, fin, {"77XV104": {"old": "77XV004"}})
+    by = {x["tag"]: x for x in R["items"]}
+    assert by["77XV001"]["final"] == "Changed" and "valve_size" in by["77XV001"]["final_diff"] and "valve_size" in by["77XV001"]["latest_diff"]
+    assert by["77XV104"]["final"] == "Changed (Tag 변경)" and by["77XV104"]["old_tag"] == "77XV004" and by["77XV104"]["no"] == 4
+    assert by["77XV006"]["final"] == "Delete" and by["77XV006"]["no"] is None                  # a true delete keeps no No.
+    assert by["77XV200"]["final"] == "New" and by["77XV200"]["latest"]["valve_size"] == '2"' and by["77XV200"]["fin"]["valve_size"] == '3"'
+    h = by["77MOV002"]
+    assert h["final"] == "New (HOLD)" and h["fin"]["valve_size"] == "HOLD" and h["sim"] == "77MOV001" and "is missing" in h["note"]
+    nos = [x["no"] for x in R["items"]]
+    assert nos[:7] == [1, 2, 3, 4, None, None, 7] and nos[-1] == len(nos)                         # 이전 order, then New / HOLD
+    assert R["counts"]["New (HOLD)"] == 1 and R["counts"]["prev_tags"] == 7
+    assert prreview.rating_of("XC0K8") == "1500#" and prreview.rating_of("1C0K8") == "150#" and prreview.rating_of("YC0KL-N") == ""
+
+
+def _docs(tmp_path):
+    from app.valve import prreview
+    prev, lat, fin = _three(tmp_path)
+    return [{"doc_no": DN, "area": "North", "title": fin.get("title", ""), "revs": ["Rev.B", "Rev.0", "Rev.0 Adv."],
+             "review": prreview.review(prev, lat, fin, {"77XV104": {"old": "77XV004"}})}]
+
+
+def test_compare_workbook_is_the_v9_layout(tmp_path):
+    from app.valve import prreview
+    wb = openpyxl.load_workbook(io.BytesIO(prreview.compare_workbook(_docs(tmp_path))))
+    assert wb.sheetnames[0] == "Summary" and len(wb.sheetnames) == 2
+    ws = wb.worksheets[1]
+    head = [ws.cell(4, c).value for c in range(1, 10)]
+    assert head == ["No.", "최종 Status", "Status", "Tag", "이전 Tag", "검토 의견", "Source Doc", "Rev.", "Row"]
+    assert ws.freeze_panes == "J5"
+    merged = {(m.min_row, m.max_row) for m in ws.merged_cells.ranges if m.min_col == 1 == m.max_col}
+    assert (5, 7) in merged                                                 # item 1: 이전 · 최신 · 최종 under one No.
+    rows = {(ws.cell(r, 9).value, str(ws.cell(r, 4).value)): r for r in range(5, ws.max_row + 1)}
+    r = rows[("최종", "77XV001")]
+    vs = next(c for c in range(10, ws.max_column) if ws.cell(4, c).value == "Valve Size")
+    assert ws.cell(r, vs).value == '4"' and ws.cell(r, vs).font.color.rgb.endswith("FF0000") and ws.cell(r, vs).font.b
+    assert ws.cell(r, 3).fill.fgColor.rgb.endswith("DDEBF7") and ws.cell(5, 1).border.top.style == "medium"
+    old = rows[("이전", "77XV004")]
+    assert ws.cell(old, 4).font.strike and ws.cell(old, 1).value == 4                           # Tag 변경: struck, No. kept
+    assert any(ws.cell(rr, 9).value == "사유" and "77XV004" in str(ws.cell(rr, 6).value) for rr in range(old, old + 5))
+    hold = rows[("최종", "77MOV002")]
+    assert ws.cell(hold, vs).value == "HOLD" and ws.cell(hold, 3).fill.fgColor.rgb.endswith("FCE4D6")
+    sm = wb["Summary"]
+    hdr = [sm.cell(4, c).value for c in range(1, sm.max_column + 1)]
+    ball = next(r for r in range(5, sm.max_row + 1) if sm.cell(r, 1).value == "합계" and sm.cell(r, 6).value == "Ball")
+    assert sm.cell(ball, hdr.index("Tag 변경") + 1).value == 1 and sm.cell(ball, hdr.index("HOLD 추가") + 1).value == 1    # body type of the similar tag
+    assert sm.cell(ball, hdr.index("이전 수량") + 1).value == 7
+
+
+def test_qty_workbook_layout_and_formulas(tmp_path):
+    from app.valve import prreview
+    wb = openpyxl.load_workbook(io.BytesIO(prreview.qty_workbook(_docs(tmp_path))))
+    ws = wb.active
+    assert ws["L2"].value == "No." and ws["N2"].value == "Tag" and ws["AM2"].value == "No." and ws["AN2"].value == "Status"
+    tags = {ws.cell(r, 42).value: ws.cell(r, 40).value for r in range(3, ws.max_row + 1) if ws.cell(r, 42).value}
+    assert tags["77XV006"] == "Delete" and tags["77XV104"] == "Keep" and tags["77XV200"] == "New" and tags["77MOV002"] == "New"
+    assert ws["H2"].value.startswith("=COUNTA($N$3:") and '"<>Delete"' in ws["AF2"].value
+    f = [ws.cell(r, c).value for r in range(6, 9) for c in range(26, 31) if isinstance(ws.cell(r, c).value, str) and ws.cell(r, c).value.startswith("=COUNTIFS")]
+    assert f and all("$AN$3:" in x for x in f)
+    hold = next(r for r in range(3, ws.max_row + 1) if ws.cell(r, 42).value == "77MOV002")
+    assert ws.cell(hold, 48).value == "HOLD" and ws.cell(hold, 49).value == "HOLD"
+
+
+def test_review_api_and_downloads(tmp_path, monkeypatch):
+    monkeypatch.setenv("PID_DATA_DIR", str(tmp_path / "data"))
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.valve import api
+    app = FastAPI()
+    app.include_router(api.router)
+    c = TestClient(app)
+    pid = c.post("/api/valve/projects", json={"name": "PR REVIEW T"}).json()["id"]
+
+    def up(name, data):
+        j = c.post(f"/api/valve/projects/{pid}/upload", data={"kind": "process"}, files=[("files", (name, data, "application/pdf"))]).json()
+        for _ in range(400):
+            if c.get(f"/api/valve/jobs/{j['id']}").json()["status"] == "done":
+                return
+            time.sleep(0.05)
+        raise AssertionError("job did not finish")
+    assert c.get(f"/api/valve/projects/{pid}/pds_review.xlsx").status_code == 404
+    up(f"{DN}_B.pdf", _pds(OLD, "B"))
+    up(f"{DN}_0.pdf", _pds(NEW, "0", extra=True))
+    up(f"{DN}_0_Advance_Copy.pdf", _with_missing(_pds(FINAL, "0", extra=True), "77MOV002 is missing", as_annot=True))
+    j = c.get(f"/api/valve/projects/{pid}/pds/review").json()
+    d = j["documents"][0]
+    assert [x["rev"] for x in d["choices"]] == ["0", "0", "B"] and d["revs"][0] == "Rev.B" and d["missing"] == ["77MOV002"]
+    assert d["counts"]["New (HOLD)"] == 1 and j["by_body"]["Ball"]["prev"] == 7
+    two = c.get(f"/api/valve/projects/{pid}/pds/review", params={"sel": f'{{"{DN}": [{d["ids"][0]}, 0, {d["ids"][2]}]}}'}).json()
+    assert two["documents"][0]["revs"][1] == "" and two["documents"][0]["items"][0]["latest"] is None
+    for kind in ("compare", "qty"):
+        r = c.get(f"/api/valve/projects/{pid}/pds_review.xlsx", params={"kind": kind})
+        assert r.status_code == 200 and r.headers["x-count"] == "1" and r.content[:2] == b"PK"
+
+
+def test_review_page_is_wired():
+    from pathlib import Path
+    js = Path("app/static/valve/pds.js").read_text(encoding="utf-8")
+    assert "'prv'" in js and "pds_review.xlsx" in js and 'data-prxl="qty"' in js
+    assert "'prv'" in Path("app/static/valve/valve.js").read_text(encoding="utf-8")

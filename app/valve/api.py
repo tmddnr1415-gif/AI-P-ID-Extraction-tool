@@ -1446,6 +1446,113 @@ async def pds_revcompare_xlsx(pid: int, request: Request, lang: str = "ko", doc_
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(fn)}", "X-Count": str(n)})
 
 
+
+# ── valve59: PDS 최종 검토 (PR Review) — 이전 · 최신 · 최종 Rev. → the v9 Compare and the Q'ty workbooks (prreview.py) ──
+def _pr_docs(con, pid, doc_no: str = "", sel: str = "") -> list[dict]:
+    """Every PDS number with two Revs. or more (or the one asked): 이전 = the oldest upload, 최종 = the newest, 최신 = the one
+    before the newest (when there are three or more).  sel = JSON {doc_no: [이전 id, 최신 id | 0, 최종 id]} — the user's pick."""
+    from app.valve import prreview
+    try:
+        pick = json.loads(sel) if sel else {}
+    except ValueError:
+        pick = {}
+    out = []
+    for dn, xs in sorted(_pds_groups(con, pid).items()):
+        if (doc_no and dn != doc_no) or len(xs) < 2:
+            continue
+        by = {d["id"]: (d, P) for d, P in xs}
+        p = pick.get(dn) or []
+        fin = by.get(p[2]) if len(p) > 2 else None
+        prv = by.get(p[0]) if p else None
+        fin = fin or xs[0]
+        prv = prv or xs[-1]
+        if prv[0]["id"] == fin[0]["id"]:
+            continue
+        if len(p) > 1:
+            lat = by.get(p[1]) if p[1] else None
+        else:
+            lat = next((x for x in xs if x[0]["id"] < fin[0]["id"] and x[0]["id"] > prv[0]["id"]), None)
+        R = prreview.review(prv[1], lat[1] if lat else None, fin[1], _pds_links(con, pid, dn))
+        out.append({"doc_no": dn, "area": _pds_area(con, pid, dn), "title": fin[1].get("title", ""),
+                    "revs": _pr_labels(prv, lat, fin),
+                    "ids": [x[0]["id"] if x else None for x in (prv, lat, fin)],
+                    "files": [x[0]["filename"] if x else "" for x in (prv, lat, fin)],
+                    "choices": [{"id": d["id"], "rev": P.get("rev", ""), "filename": d["filename"], "uploaded_at": d.get("uploaded_at") or ""} for d, P in xs],
+                    "missing": fin[1].get("missing", []), "review": R})
+    return out
+
+
+def _pr_labels(*xs) -> list[str]:
+    """'Rev.B' · 'Rev.0' · 'Rev.0 Adv.' — an Advance Copy (by its file name) or a second upload of the same Rev. is told apart."""
+    out = []
+    for x in xs:
+        if not x:
+            out.append("")
+            continue
+        t = f"Rev.{x[1].get('rev') or '?'}"
+        if re.search(r"advance", x[0]["filename"] or "", re.I):
+            t += " Adv."
+        elif t in out:
+            t += f" ({(x[0].get('uploaded_at') or '')[:10] or x[0]['id']})"
+        out.append(t)
+    return out
+
+
+def _pr_item(x: dict) -> dict:
+    from app.valve import pdsrev as _p
+    pick = lambda r: {k: r.get(k) for k, _ in _p.FIELDS} | {"tag": r.get("tag")} if r else None   # noqa: E731
+    return {k: x.get(k) for k in ("no", "final", "status", "tag", "old_tag", "section", "body", "note", "sim", "suspect", "latest_diff", "final_diff", "overall")} | {
+        "prev": pick(x["prev"]), "latest": pick(x["latest"]), "fin": pick(x["fin"]), "hold": bool(x.get("hold"))}
+
+
+@router.get("/api/valve/projects/{pid}/pds/review")
+def pds_review(pid: int, doc_no: str = "", sel: str = ""):
+    """valve59 (user 2026-12-03): the three-Rev. review of every PDS number (or one) — items, counts by body type, totals."""
+    from app.valve import prreview
+    con = store.connect()
+    try:
+        docs = _pr_docs(con, pid, doc_no, sel)
+        tot: dict = {}
+        for d in docs:
+            for b, c in prreview.counts_by_body(d["review"]["items"]).items():
+                t = tot.setdefault(b, {k: 0 for k in c})
+                for k, v in c.items():
+                    t[k] += v
+        return {"fields": [{"key": k, "label": h} for k, h in pdsrev.FIELDS], "finals": list(prreview.FINALS), "by_body": tot,
+                "documents": [{k: d[k] for k in ("doc_no", "area", "title", "revs", "ids", "files", "choices", "missing")} | {
+                    "counts": d["review"]["counts"], "by_body": prreview.counts_by_body(d["review"]["items"]),
+                    "items": [_pr_item(x) for x in d["review"]["items"]]} for d in docs]}
+    finally:
+        con.close()
+
+
+def _pr_xlsx(pid: int, kind: str, doc_no: str, sel: str):
+    from app.valve import prreview
+    con = store.connect()
+    try:
+        docs = _pr_docs(con, pid, doc_no, sel)
+        if not docs:
+            return None, 0
+        return (prreview.qty_workbook(docs) if kind == "qty" else prreview.compare_workbook(docs)), len(docs)
+    finally:
+        con.close()
+
+
+@router.get("/api/valve/projects/{pid}/pds_review.xlsx")
+async def pds_review_xlsx(pid: int, request: Request, kind: str = "compare", doc_no: str = "", sel: str = ""):
+    """valve59: kind=compare → 'PDS Compare (PR Review)' in the v9 layout · kind=qty → the Valve Q'ty book."""
+    kind = "qty" if kind == "qty" else "compare"
+    data, n = await run_in_threadpool(_pr_xlsx, pid, kind, doc_no, sel)
+    if not data:
+        return _err("같은 문서 번호의 PDS 가 두 Rev. 이상 올라와 있지 않습니다 — 이전 · 최종 Rev. 을 PDS 올리기에 넣으면 검토합니다", 404)
+    con = store.connect()
+    store.audit(con, pid, None, None, "export", None, f"pds_review.xlsx ({kind})", _user(request), f"{n} documents")
+    con.commit()
+    con.close()
+    fn = f"{'Valve_Qty' if kind == 'qty' else 'PDS_Compare_PR_Review'}_{store.now()[:10]}.xlsx"
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(fn)}", "X-Count": str(n)})
+
 def _pms_for(con, pid):
     """(parsed PMS, document row) of the project's newest PMS upload, or (None, None)."""
     doc = _ref_doc(con, pid, "pms")

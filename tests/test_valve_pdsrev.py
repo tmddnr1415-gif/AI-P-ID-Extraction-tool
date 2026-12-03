@@ -264,7 +264,7 @@ def test_pds_page_is_wired():
     js = Path("app/static/valve/pds.js").read_text(encoding="utf-8")
     vjs = Path("app/static/valve/valve.js").read_text(encoding="utf-8")
     assert "'pds'" in js and "PDS 현황" in js and "Rev. 비교" in js and "window.PDS = " in js
-    assert "PDSV = ['pdash', 'psum', 'ptags', 'pcmp']" in vjs and "window.PDS?.render" in vjs
+    assert "PDSV = ['pdash', 'prv', 'psum', 'ptags', 'pcmp']" in vjs and "window.PDS?.render" in vjs
     assert '<script src="pds.js"></script>' in Path("app/static/valve/index.html").read_text(encoding="utf-8")
     dash = Path("dashboard/dashboard.html").read_text(encoding="utf-8")
     assert "kind=pds" in dash and "'pdsv'" in dash
@@ -430,5 +430,5 @@ def test_pds_title_and_selector(tmp_path):
     P = _parse(tmp_path, "t.pdf", _pds(OLD, "B"))
     assert P["title"].startswith("PROCESS DATA SHEET FOR ON-OFF VALVE") and P["v"] >= 4
     js = Path("app/static/valve/pds.js").read_text(encoding="utf-8")
-    assert "function docBar(" in js and js.count("bindDocBar(el,") == 5 and "const inSel = " in js       # 현황 · Summary · Rev. 비교 · Tag 목록
+    assert "function docBar(" in js and js.count("bindDocBar(el,") == 7 and "const inSel = " in js       # 현황 · Summary · Rev. 비교 · Tag 목록 · 최종 검토 (×2)
     assert "CS.flatMap(c => c.items)" in js                                                        # several PDS in one sheet

@@ -1075,3 +1075,21 @@ table.xgt .xwhy { color: #c55a11; font-size: 10.5px; font-style: italic; }
 .pdbar .pdc small { color: #555; font-size: 11px; margin-left: 4px; }
 .ptitle { font-weight: 400; font-size: 12px; color: #444; }
 table.xgt td.xm0 { color: #333; font-size: 11px; }
+
+/* valve59 — PDS 최종 검토 (PR Review) */
+.pst.st-h { background: #fce4d6; color: #c55a11; }
+.view .vh button.pbig { font-weight: 700; padding: 6px 14px; border-radius: 8px; background: #1f3864; color: #fff; border: 0; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+.view .vh button.pbig + button.pbig { background: #217346; border-color: #217346; } .view .vh button.pbig:hover { filter: brightness(1.12); }
+.prsel table.t td { vertical-align: middle; } .prsel select { max-width: 260px; font-size: 12px; }
+.prbody { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 4px; }
+.prbody button { border: 1px solid var(--line, #dde3ea); border-radius: 99px; padding: 3px 12px; background: #fff; }
+.prbody button.on { background: #1f3864; color: #fff; border-color: #1f3864; } .prbody button b { margin-left: 4px; }
+.pkpis.prk { grid-template-columns: repeat(8, minmax(104px, 1fr)); }
+.pk.pk-main { border: 2px solid #1f3864; background: #f4f7fd; } .pk.pk-n .pkn { color: #38761d; } .pk.pk-h .pkn { color: #c55a11; }
+.pk.pk-d .pkn { color: #7f7f7f; } .pk.pk-c .pkn { color: #bf9000; } .pk.pk-r .pkn { color: #c0504d; }
+@media (max-width: 1200px) { .pkpis.prk { grid-template-columns: repeat(4, minmax(104px, 1fr)); } }
+table.xgt tr.pr-fin td { background: #ddebf7; } table.xgt tr.pr-hold td { background: #fce4d6; } table.xgt tr.pr-why td { background: #fff2cc; }
+table.xgt td.st-h { background: #fce4d6; color: #c55a11; } table.xgt td.xstk { text-decoration: line-through; color: #7f7f7f; }
+table.xgt td.xhold { color: #c00000; font-weight: 700; } table.xgt td.xsim { color: #2f5597; }
+.xleg i.lg-f, .xleg i.lg-h, .xleg i.lg-w { font-style: normal; padding: 0 6px; border-radius: 4px; margin-left: 6px; }
+.xleg i.lg-f { background: #ddebf7; } .xleg i.lg-h { background: #fce4d6; } .xleg i.lg-w { background: #fff2cc; }
