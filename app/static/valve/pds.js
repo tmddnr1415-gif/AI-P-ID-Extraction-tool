@@ -57,11 +57,19 @@ function goCmp(doc, o, n) { P.docs = new Set([doc]); LS.set('pds.docs', [doc]); 
 const counts = c => c ? `<span class="pcnt">${['High', 'Med', 'Min'].map(l => c[`changed_${l.toLowerCase()}`] ? `${lv(l)} ${c[`changed_${l.toLowerCase()}`]}` : '').filter(Boolean).join(' ')}
   · ${stp('Changed')} ${c.Changed || 0} · ${stp('No Change')} ${c['No Change'] || 0} · ${stp('New')} ${c.New || 0} · ${stp('Delete')} ${c.Delete || 0}${c['Tag 변경'] ? ` · ${stp('Tag 변경')} ${c['Tag 변경']}` : ''}</span>` : '';
 
+/* valve60: while the server (re)reads PDS PDFs (warm-up · first open after a reader upgrade) the loading line counts them */
+function loading(el, title) {
+  el.innerHTML = `<div class="vh"><h2>${title}</h2></div><div class="soft" data-ld>불러오는 중…</div>`;
+  const t = setInterval(() => api('GET', `/projects/${S.pid}/pds/progress`).then(p => { const x = $('[data-ld]', el);
+    if (!x) return clearInterval(t); if (p.reading) x.textContent = `PDS 읽는 중 ${p.done}/${p.total} — 처음 한 번만 (다음부터는 바로 열립니다)`; }).catch(() => clearInterval(t)), 700);
+  return () => clearInterval(t);
+}
+
 /* ── PDS 현황 ─────────────────────────────────────────────────────────── */
 async function renderDash() {
   const el = $('#v-pdash');
-  el.innerHTML = '<div class="vh"><h2>PDS 현황</h2></div><div class="soft">불러오는 중…</div>';
-  const s0 = await getSum(true);
+  const done = loading(el, 'PDS 현황');
+  const s0 = await getSum(true).finally(done);
   const sd = s0.documents.filter(d => inSel(d.doc_no));
   const s = { documents: sd, totals: { documents: sd.length, uploads: sd.reduce((a, d) => a + d.revs.length, 0), tags: sd.reduce((a, d) => a + d.revs[0].tags, 0), revised: sd.filter(d => d.compare).length } };
   const T = s.totals;
@@ -304,8 +312,8 @@ const prXl = kind => {
 };
 async function renderReview() {
   const el = $('#v-prv');
-  el.innerHTML = '<div class="vh"><h2>최종 검토 (PR Review)</h2></div><div class="soft">불러오는 중…</div>';
-  const [sm, R0] = await Promise.all([getSum(true), api('GET', `/projects/${S.pid}/pds/review?${selQ()}`)]);
+  const done = loading(el, '최종 검토 (PR Review)');
+  const [sm, R0] = await Promise.all([getSum(true), api('GET', `/projects/${S.pid}/pds/review?${selQ()}`)]).finally(done);
   const docsAll = R0.documents, docs = docsAll.filter(d => inSel(d.doc_no));
   if (!docsAll.length) {
     el.innerHTML = `<div class="vh"><h2>최종 검토 (PR Review)</h2></div>${docBar(sm.documents)}<div class="card"><div class="empty">같은 문서 번호로 두 Rev. 이상 올린 PDS 가 없습니다 —
