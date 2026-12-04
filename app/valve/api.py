@@ -632,7 +632,8 @@ def warm_enabled() -> bool:
 
 def _warm_steps(pid: int):
     con = store.connect()
-    return [("issues", lambda: project_issues(con, pid)), ("pms", lambda: _project_pms(con, pid)),
+    return [("pds", lambda: _pds_warm(pid)),                     # valve60: every PDS Rev. read first, counted (PDS 읽는 중 n/N)
+            ("issues", lambda: project_issues(con, pid)), ("pms", lambda: _project_pms(con, pid)),
             ("process", lambda: _project_process(con, pid)),
             ("summary", lambda: _cached("summary", pid, lambda c: _summary(pid))),             # valve29: the first click
             ("grid", lambda: _cached("grid", pid, lambda c: _json(_grid(c, pid)))),           # after a restart is ready too
@@ -644,7 +645,8 @@ def _warm_steps(pid: int):
             ("digest", lambda: _cached("digest", pid, lambda c: _digest_body(c, pid))),
             ("pms-view", lambda: _cached("pms", pid, lambda c: _pms_body(c, pid))),
             ("process-view", lambda: _cached("process", pid, lambda c: _process_body(c, pid))),
-            ("issue-list", lambda: issues_json(pid, 1))]
+            ("issue-list", lambda: issues_json(pid, 1)),
+            ("pds-view", lambda: _pds_warm_views(pid))]          # valve60: last — nothing written after it
 
 
 _WARM_QUEUE: list[tuple[int, str]] = []          # (project, data folder)
@@ -841,7 +843,7 @@ def _rules_fingerprint() -> str:
 
 
 _RULES_FP = _rules_fingerprint()
-VERSION = "valve58"                       # shown in Settings › 정보 and the footer; bump with every package
+VERSION = "valve60"                       # shown in Settings › 정보 and the footer; bump with every package
 
 
 @router.get("/api/valve/version")
@@ -1188,6 +1190,8 @@ def _process_for(con, pid):
     docs = _process_docs(con, pid)
     if not docs:
         return None, None
+    if any(d["id"] not in _PROC_CACHE for d in docs):   # valve60: unread PDS go through the one counted, locked read
+        _pds_groups(con, pid)
     newest, latest = docs[0], {}
     for d in docs:                                       # newest first: the first of a number is its latest Rev.
         P = _proc_parsed(d)
@@ -1231,10 +1235,25 @@ def _pds_pairs(con, pid, only: int | None = None) -> list[tuple]:
     return sorted(out, key=lambda t: t[3].get("doc_no", ""))
 
 
+_PDS_LOCK = threading.Lock()
+_PDS_PROG: dict[int, dict] = {}            # valve60: {pid: {done, total}} while PDS PDFs are being (re)read — 'PDS 읽는 중 n/N'
+
+
 def _pds_groups(con, pid) -> dict:
     """valve46: {doc_no: [(row, parsed), …newest first]} — every PDS upload of the family by its document number."""
     groups: dict = {}
-    for d in _process_docs(con, pid):
+    docs = _process_docs(con, pid)
+    if any(d["id"] not in _PROC_CACHE for d in docs):
+        with _PDS_LOCK:                                  # the warm-up and a first click read each PDF once, not twice
+            todo = [d for d in docs if d["id"] not in _PROC_CACHE]
+            _PDS_PROG[pid] = {"done": 0, "total": len(todo)}
+            try:
+                for d in todo:
+                    _proc_parsed(d)
+                    _PDS_PROG[pid]["done"] += 1
+            finally:
+                _PDS_PROG.pop(pid, None)
+    for d in docs:
         P = _proc_parsed(d)
         if P:
             groups.setdefault(P.get("doc_no") or f"(문서 번호 없음 #{d['id']})", []).append((d, P))
@@ -1315,7 +1334,6 @@ def _pds_sections(P: dict) -> dict:
     return out
 
 
-@router.get("/api/valve/projects/{pid}/pds/summary")
 def pds_summary(pid: int):
     """valve46 (user 2026-11-27: 'PDS 분석 메뉴'): every PDS document number — its uploads (Rev.), tags, sections, and the
     latest-vs-previous comparison counts.  The newest Rev. of each number is what every review uses (api._process_for)."""
@@ -1338,7 +1356,6 @@ def pds_summary(pid: int):
         con.close()
 
 
-@router.get("/api/valve/projects/{pid}/pds/tags")
 def pds_tags(pid: int):
     """valve46: every tag of the newest Rev. of every PDS document number, as the PDS writes it (pdsrev.FIELDS)."""
     con = store.connect()
@@ -1355,7 +1372,6 @@ def pds_tags(pid: int):
         con.close()
 
 
-@router.get("/api/valve/projects/{pid}/pds/change_summary")
 def pds_change_summary(pid: int):
     """valve48 (user 2026-11-27: '변경 summary 도 별도로'): for every PDS number loaded in two Revs. — the newest against the
     one before — the Summary sheet's counts, the Sizing sheet's rows (with their tags), the High changes and the size changes."""
@@ -1448,7 +1464,23 @@ async def pds_revcompare_xlsx(pid: int, request: Request, lang: str = "ko", doc_
 
 
 # ── valve59: PDS 최종 검토 (PR Review) — 이전 · 최신 · 최종 Rev. → the v9 Compare and the Q'ty workbooks (prreview.py) ──
+_PR_MEMO: dict = {}                          # valve60: (pid, doc_no, sel) -> (version, docs) — the screen and both Excels share it
+
+
 def _pr_docs(con, pid, doc_no: str = "", sel: str = "") -> list[dict]:
+    ver = _wver(con, pid)
+    hit = _PR_MEMO.get((pid, doc_no, sel))
+    if hit and hit[0] == ver:
+        return hit[1]
+    out = _pr_docs_build(con, pid, doc_no, sel)
+    if store.WRITES[0] == ver[0]:
+        if len(_PR_MEMO) > 32:
+            _PR_MEMO.clear()
+        _PR_MEMO[(pid, doc_no, sel)] = (ver, out)
+    return out
+
+
+def _pr_docs_build(con, pid, doc_no: str = "", sel: str = "") -> list[dict]:
     """Every PDS number with two Revs. or more (or the one asked): 이전 = the oldest upload, 최종 = the newest, 최신 = the one
     before the newest (when there are three or more).  sel = JSON {doc_no: [이전 id, 최신 id | 0, 최종 id]} — the user's pick."""
     from app.valve import prreview
@@ -1505,7 +1537,6 @@ def _pr_item(x: dict) -> dict:
         "prev": pick(x["prev"]), "latest": pick(x["latest"]), "fin": pick(x["fin"]), "hold": bool(x.get("hold"))}
 
 
-@router.get("/api/valve/projects/{pid}/pds/review")
 def pds_review(pid: int, doc_no: str = "", sel: str = ""):
     """valve59 (user 2026-12-03): the three-Rev. review of every PDS number (or one) — items, counts by body type, totals."""
     from app.valve import prreview
@@ -1552,6 +1583,68 @@ async def pds_review_xlsx(pid: int, request: Request, kind: str = "compare", doc
     fn = f"{'Valve_Qty' if kind == 'qty' else 'PDS_Compare_PR_Review'}_{store.now()[:10]}.xlsx"
     return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(fn)}", "X-Count": str(n)})
+
+
+# ── valve60 (user 2026-12-04, via the orchestrator: 'PDS 비교검토 원활하게 쉽고 빠르게') — every PDS screen's answer is computed
+# once and reused until the next upload · link · confirmation (_cached: the audit · document version); the server's warm-up
+# reads every PDS Rev. and fills these before anyone opens the screen.
+@router.get("/api/valve/projects/{pid}/pds/summary")
+def pds_summary_ep(pid: int, request: Request):
+    return _cached("pds-summary", pid, lambda c: _json(pds_summary(pid)), request=request)
+
+
+@router.get("/api/valve/projects/{pid}/pds/tags")
+def pds_tags_ep(pid: int, request: Request):
+    return _cached("pds-tags", pid, lambda c: _json(pds_tags(pid)), request=request)
+
+
+@router.get("/api/valve/projects/{pid}/pds/change_summary")
+def pds_change_summary_ep(pid: int, request: Request):
+    return _cached("pds-chg", pid, lambda c: _json(pds_change_summary(pid)), request=request)
+
+
+@router.get("/api/valve/projects/{pid}/pds/review")
+def pds_review_ep(pid: int, request: Request, doc_no: str = "", sel: str = ""):
+    return _cached("pds-review", pid, lambda c: _json(pds_review(pid, doc_no, sel)), arg=(doc_no, sel), request=request)
+
+
+@router.get("/api/valve/projects/{pid}/pds/progress")
+def pds_progress(pid: int):
+    """{reading: bool, done, total} — PDS PDFs still being (re)read (warm-up or the first open after a reader upgrade)."""
+    p = _PDS_PROG.get(pid) or _PDS_PROG.get(_ref_pid_quick(pid))
+    return {"reading": bool(p), **(p or {"done": 0, "total": 0})}
+
+
+def _ref_pid_quick(pid: int):
+    con = store.connect()
+    try:
+        return ref_pid(con, pid)
+    finally:
+        con.close()
+
+
+def _pds_warm(pid: int):
+    """Warm-up step: read every PDS Rev. (a reader upgrade re-reads here, not in the engineer's first click), then the
+    PDS screens' answers."""
+    con = store.connect()
+    try:
+        if not _process_docs(con, pid):
+            return
+        _pds_groups(con, pid)
+    finally:
+        con.close()
+
+
+def _pds_warm_views(pid: int):
+    con = store.connect()
+    try:
+        if not _process_docs(con, pid):
+            return
+    finally:
+        con.close()
+    _cached("pds-summary", pid, lambda c: _json(pds_summary(pid)))
+    _cached("pds-review", pid, lambda c: _json(pds_review(pid, "", "")), arg=("", ""))
+    _cached("pds-chg", pid, lambda c: _json(pds_change_summary(pid)))
 
 def _pms_for(con, pid):
     """(parsed PMS, document row) of the project's newest PMS upload, or (None, None)."""

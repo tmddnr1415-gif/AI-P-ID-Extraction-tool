@@ -214,6 +214,26 @@ def compare_workbook(docs: list[dict]) -> bytes:
     from openpyxl.utils import get_column_letter
     S = _styles()
     Border, fill, f, al = S["Border"], S["fill"], S["f"], S["al"]
+    from copy import copy
+    made: dict = {}
+
+    def style(cell, key):
+        """valve60: each distinct look is built once and copied (openpyxl hashed every new style object per cell —
+        15,000 tags took 4–5 minutes)."""
+        if key in made:
+            cell._style = copy(made[key])
+            return
+        top, bot = key[-2], key[-1]
+        bd = Border(left=S["thin"], right=S["thin"], top=S["med"] if top else S["thin"], bottom=S["med"] if bot else S["thin"])
+        if key[0] == "h":
+            cell.font, cell.fill, cell.border = f(bold=True), fill(key[1]), bd
+            cell.alignment = al(horizontal="center", vertical="center", wrap_text=True)
+        else:
+            _, red, bold, gone, strike, row_fill, wrap = key[:7]
+            cell.font = f(bold=red or bold, color="FF0000" if red else ("7F7F7F" if gone else None), strike=strike)
+            cell.fill, cell.border = fill(row_fill), bd
+            cell.alignment = al(vertical="center", wrap_text=wrap)
+        made[key] = copy(cell._style)
     wb = Workbook()
     sm = wb.active
     sm.title = "Summary"
@@ -253,7 +273,8 @@ def compare_workbook(docs: list[dict]) -> bytes:
                 reason = (reason + " · " if reason else "") + "변경 의심 (같은 Location · Line Size): " + ", ".join(x["suspect"])
             if reason:
                 rows.append(("사유", "", None, []))
-            a = r
+            a, b = r, r + len(rows) - 1
+            ffin = FILL_FINAL.get(x["final"], "")
             for kind, rev, vals, dif in rows:
                 gone = kind == "이전" and x["final"] in (F_DEL, F_REN)
                 row_fill = "FCE4D6" if kind == "최종" and x["final"] == F_HOLD else FILL_ROW.get(kind, "")
@@ -264,38 +285,29 @@ def compare_workbook(docs: list[dict]) -> bytes:
                          5: x["old_tag"] if kind == "최종" and x["final"] == F_REN else "",
                          6: reason if kind == "사유" else (f"유사 Tag: {x['sim']} (참고)" if kind == "최종" and x.get("sim") else ""),
                          7: d["doc_no"] if kind != "사유" else "", 8: rev, 9: kind}
-                for c in range(3, last + 1):
+                if r == a:
+                    cells[1], cells[2] = x["no"], x["final"].replace(" (", "\n(")
+                edge = (r == a, r == b)
+                for c in range(1, last + 1):
                     v = cells.get(c)
                     if 10 <= c < last and vals:
-                        k = FIELDS[c - 10][0]
-                        v = vals.get(k)
-                    cell = ws.cell(r, c, v if v not in (None, "") else None)
-                    red = c >= 10 and c < last and FIELDS[c - 10][0] in dif
-                    cell.font = f(bold=red or kind == "최종" and c == 3, color="FF0000" if red else ("7F7F7F" if gone else None), strike=gone and c in (4, ))
-                    cell.fill = fill(row_fill)
-                    cell.alignment = al(vertical="center", wrap_text=c in (6, last) or (c >= 10 and FIELDS[c - 10][0] in ("location", "notes", "remarks") if c < last else True))
-                    cell.border = Border(left=S["thin"], right=S["thin"], top=S["thin"], bottom=S["thin"])
+                        v = vals.get(FIELDS[c - 10][0])
+                    if v not in (None, ""):
+                        ws.cell(r, c, v)
+                    if c <= 2:                                           # No. · 최종 Status: merged over the item
+                        style(ws.cell(r, c), ("h", ffin) + edge)
+                        continue
+                    red = c < last and c >= 10 and FIELDS[c - 10][0] in dif
+                    wrap = c in (6, last) or (c >= 10 and c < last and FIELDS[c - 10][0] in ("location", "notes", "remarks"))
+                    style(ws.cell(r, c), ("c", red, kind == "최종" and c == 3, gone, gone and c == 4, row_fill, wrap) + edge)
                 if kind == "사유":
                     ws.row_dimensions[r].height = 15 * max(1, min(4, len(reason) // 40 + 1))
                 r += 1
-            b = r - 1
-            ws.cell(a, 1, x["no"])
-            ws.cell(a, 2, x["final"].replace(" (", "\n("))
-            for c in (1, 2):
-                if b > a:
+            if b > a:
+                for c in (1, 2):
                     ws.merge_cells(start_row=a, end_row=b, start_column=c, end_column=c)
-                cell = ws.cell(a, c)
-                cell.font = f(bold=True)
-                cell.alignment = al(horizontal="center", vertical="center", wrap_text=True)
-                for rr in range(a, b + 1):
-                    ws.cell(rr, c).fill = fill(FILL_FINAL.get(x["final"], ""))
             if x["final"] == F_DEL:
-                ws.cell(a + len(rows) - 1, last, "No. 없음 = 삭제 (이전 Rev. 번호 자리는 비워 둠)")
-            for c in range(1, last + 1):                                # the item frame: medium rule above and below
-                for rr in (a, b):
-                    cell = ws.cell(rr, c)
-                    bd = cell.border
-                    cell.border = Border(left=bd.left, right=bd.right, top=S["med"] if rr == a else bd.top, bottom=S["med"] if rr == b else bd.bottom)
+                ws.cell(b, last, "No. 없음 = 삭제 (이전 Rev. 번호 자리는 비워 둠)")
         widths = {1: 5, 2: 12, 3: 11, 4: 14, 5: 12, 6: 26, 7: 20, 8: 9, 9: 6}
         for c in range(1, last + 1):
             k = FIELDS[c - 10][0] if 10 <= c < last else None
@@ -394,17 +406,24 @@ def qty_workbook(docs: list[dict]) -> bytes:
     for i, h in enumerate(RH):
         c = ws.cell(2, 39 + i, h)
         c.font, c.fill, c.border, c.alignment = f(bold=True, color="FFFFFF"), S["head"], box, al(horizontal="center", wrap_text=True)
+    from copy import copy
+    made: dict = {}
+
+    def look(c, key):                                    # valve60: each distinct look built once, then copied
+        if key in made:
+            c._style = copy(made[key])
+            return
+        strike, red, fl = key
+        c.font, c.border, c.fill = f(strike=strike, color="C00000" if red else None), box, fill(fl)
+        made[key] = copy(c._style)
     for n, x in enumerate(before, 1):
         for i, v in enumerate([n, x["area"], x["tag"], x["doc_no"], x["rev"], x["prefix"], x["function"], x["body"], x["size"], x["rating"], x["pclass"], x["note"]]):
-            c = ws.cell(2 + n, 12 + i, v if v != "" else None)
-            c.font, c.border = f(), box
+            look(ws.cell(2 + n, 12 + i, v if v != "" else None), (False, False, ""))
     SF = {"New": "C6E0B4", "Delete": "D9D9D9"}
     for n, x in enumerate(after, 1):
+        fl = "FCE4D6" if x["final"] == F_HOLD else SF.get(x["status"], "")
         for i, v in enumerate([n, x["status"], x["area"], x["tag"], x["doc_no"], x["rev"], x["prefix"], x["function"], x["body"], x["size"], x["rating"], x["pclass"], x["note"]]):
-            c = ws.cell(2 + n, 39 + i, v if v != "" else None)
-            c.font = f(strike=x["status"] == "Delete", color="C00000" if v == HOLD else None)
-            c.border = box
-            c.fill = fill("FCE4D6" if x["final"] == F_HOLD else SF.get(x["status"], ""))
+            look(ws.cell(2 + n, 39 + i, v if v != "" else None), (x["status"] == "Delete", v == HOLD, fl))
     # tables: (title, row values, column header, criteria builder)
     Lr = {"st": None, "size": f"$T${b1}:$T${b2}", "rating": f"$U${b1}:$U${b2}", "fn": f"$R${b1}:$R${b2}", "area": f"$M${b1}:$M${b2}", "body": f"$S${b1}:$S${b2}"}
     Rr = {"st": f"$AN${a1}:$AN${a2}", "size": f"$AV${a1}:$AV${a2}", "rating": f"$AW${a1}:$AW${a2}", "fn": f"$AT${a1}:$AT${a2}", "area": f"$AO${a1}:$AO${a2}", "body": f"$AU${a1}:$AU${a2}"}

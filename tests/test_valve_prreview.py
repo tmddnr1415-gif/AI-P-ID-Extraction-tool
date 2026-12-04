@@ -140,6 +140,18 @@ def test_review_api_and_downloads(tmp_path, monkeypatch):
     assert d["counts"]["New (HOLD)"] == 1 and j["by_body"]["Ball"]["prev"] == 7
     two = c.get(f"/api/valve/projects/{pid}/pds/review", params={"sel": f'{{"{DN}": [{d["ids"][0]}, 0, {d["ids"][2]}]}}'}).json()
     assert two["documents"][0]["revs"][1] == "" and two["documents"][0]["items"][0]["latest"] is None
+    # valve60: the answer is reused until a write — the same ETag (304), and a new one after a Tag 변경 link
+    for _ in range(400):                                       # the background warm-up writes while it runs
+        if not api._WARMING and not api._WARM_QUEUE:
+            break
+        time.sleep(0.05)
+    r1 = c.get(f"/api/valve/projects/{pid}/pds/review")
+    et = r1.headers["etag"]
+    assert c.get(f"/api/valve/projects/{pid}/pds/review", headers={"if-none-match": et}).status_code == 304
+    assert c.get(f"/api/valve/projects/{pid}/pds/progress").json() == {"reading": False, "done": 0, "total": 0}
+    c.put(f"/api/valve/projects/{pid}/pds/links", json={"doc_no": DN, "new_tag": "77XV104", "old_tag": "77XV004"})
+    r2 = c.get(f"/api/valve/projects/{pid}/pds/review", headers={"if-none-match": et})
+    assert r2.status_code == 200 and r2.json()["documents"][0]["counts"]["Changed (Tag 변경)"] == 1
     for kind in ("compare", "qty"):
         r = c.get(f"/api/valve/projects/{pid}/pds_review.xlsx", params={"kind": kind})
         assert r.status_code == 200 and r.headers["x-count"] == "1" and r.content[:2] == b"PK"
