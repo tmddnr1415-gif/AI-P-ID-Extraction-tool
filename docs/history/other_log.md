@@ -521,3 +521,14 @@
 - Rev. 비교: 하나 고르면 전처럼 이전/최신 Rev. 고르기 · 여러 개/전체는 각 PDS 의 최신 vs 바로 앞 Rev. 을 한 표로(Doc No. 열 추가 · 실 PDS 3권 = 193 Tag · 611줄).
   '이전 Tag 지정' 목록 · 확정/아님은 그 Tag 의 PDS 안에서만(다른 PDS 의 Delete 는 후보가 아님).
 - pytest 2,121 · UI 25/25 · Ball 3,091 변화 0 · 화면 오류 0.
+
+### 2026-12-03 · valve59 — PDS 최종 검토 (PR Review) 메뉴 · Compare v9 / Q'ty Excel
+- 사용자: "PDS, Process Data 비교 검토하고 excel Q'ty, PDS Compare v9 와 같은 양식으로 출력하는 메뉴를 만들고 UI 도 개선".
+- `app/valve/prreview.py` 새로: 이전(기준) · 최신 · 최종 Rev. 세 개를 Tag 마다 묶음. pdsrev.compare(이전 vs 최종)·links 를 그대로 써서
+  최종 Status = New / Delete(No. 비움) / Changed / Changed (Tag 변경) / No Change / New (HOLD). 이전 순서로 No. 1..N, 그 뒤 New.
+- `process.py` READER_V 5: 본문 · 주석 상자의 "<Tag> is missing" → `missing`. 최종 Rev. 에 없는 그 Tag = HOLD 행(값 HOLD · 유사 Tag 참고만).
+- Excel: `compare_workbook`(v9 양식 — No./최종 Status 병합, 이전·최신·최종·사유 행, 이전 대비 빨간 굵은 글씨, 항목 위아래 굵은 선, J5 틀 고정,
+  Summary Ball/Butterfly) · `qty_workbook`(Q'ty 양식 — A..I/L..W 이전, Y..AJ/AM..AY 최종, COUNTIFS 표 4종 + 이전 합계·증감).
+- API `GET /pds/review` · `GET /pds_review.xlsx?kind=compare|qty` (sel 로 Rev. 고르기). 화면 pds.js `#prv` — Rev. 고르기 표 · Body 칩 ·
+  KPI 8칸 · 상태 칩 · xgrid(최종 행 파랑 · HOLD 주황 · 사유 노랑 · 취소선). 내려받기 버튼 2개.
+- 시험 `tests/test_valve_prreview.py` 7건(가짜 PDS). 스냅숏 · UI 감사는 실자료 폴더가 초기화돼 못 돌림.

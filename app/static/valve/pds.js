@@ -17,7 +17,7 @@ const lv = l => l ? `<span class="plv ${LV[l] || ''}">${esc(l)}</span>` : '';
 const stp = s => `<span class="pst ${STC[s] || ''}">${esc(s)}</span>`;
 
 function buildMenu() {
-  const M = [['pdash', '▦', 'PDS 현황'], ['psum', 'Σ', '변경 Summary'], ['pcmp', '⇆', 'Rev. 비교'], ['ptags', '☷', 'PDS Tag 목록'], ['docs', '▤', 'PDS 올리기']];
+  const M = [['pdash', '▦', 'PDS 현황'], ['prv', '✔', '최종 검토 (PR Review)'], ['psum', 'Σ', '변경 Summary'], ['pcmp', '⇆', 'Rev. 비교'], ['ptags', '☷', 'PDS Tag 목록'], ['docs', '▤', 'PDS 올리기']];
   window.INST_VIEWS = M.map(m => m[0]);
   window.PDS_PAGE = true;
   window.DOC_KINDS = ['process'];                         // this page uploads PDS only (kept on the base project · 공통 자료)
@@ -291,8 +291,119 @@ async function renderSum() {
   bindXl(el);
 }
 
+/* ── 최종 검토 (PR Review) — valve59 (user 2026-12-03: 'PDS, Process Data 비교 검토하고 excel Q'ty, PDS Compare v9 와 같은 양식으로
+   출력하는 메뉴') : 이전 (비교 기준) · 최신 · 최종 Rev. of each PDS → one item per tag with its 이전 / 최신 / 최종 (/ 사유) rows ──── */
+const FST = { New: 'st-n', Delete: 'st-d', Changed: 'st-c', 'Changed (Tag 변경)': 'st-r', 'No Change': 'st-0', 'New (HOLD)': 'st-h' };
+const fsp = s => `<span class="pst ${FST[s] || ''}">${esc(s)}</span>`;
+P.sel = LS.get('pds.prsel', {}); P.fs = ''; P.body = ''; P.rq = '';
+const selQ = () => Object.keys(P.sel).length ? `sel=${encodeURIComponent(JSON.stringify(P.sel))}` : '';
+const prXl = kind => {
+  const docs = P.docs.size === 1 ? `&doc_no=${encodeURIComponent([...P.docs][0])}` : '';
+  return download(`/projects/${S.pid}/pds_review.xlsx?kind=${kind}${docs}&${selQ()}`)
+    .then(r => toast(`${kind === 'qty' ? "Valve Q'ty" : 'PDS Compare (PR Review)'} Excel — PDS ${r.headers.get('X-Count')}개`)).catch(e => toast(e.message, 1));
+};
+async function renderReview() {
+  const el = $('#v-prv');
+  el.innerHTML = '<div class="vh"><h2>최종 검토 (PR Review)</h2></div><div class="soft">불러오는 중…</div>';
+  const [sm, R0] = await Promise.all([getSum(true), api('GET', `/projects/${S.pid}/pds/review?${selQ()}`)]);
+  const docsAll = R0.documents, docs = docsAll.filter(d => inSel(d.doc_no));
+  if (!docsAll.length) {
+    el.innerHTML = `<div class="vh"><h2>최종 검토 (PR Review)</h2></div>${docBar(sm.documents)}<div class="card"><div class="empty">같은 문서 번호로 두 Rev. 이상 올린 PDS 가 없습니다 —
+      <b>PDS 올리기</b> 에서 이전 Rev. (예: Rev.B) · 최신 Rev. (예: Rev.0) · 최종 Rev. (예: Advance Copy) 를 넣으면 여기서 세 Rev. 을 한 번에 검토합니다.</div></div>`;
+    bindDocBar(el, renderReview); return;
+  }
+  const F = R0.fields, lab = Object.fromEntries(F.map(f => [f.key, f.label]));
+  const items = docs.flatMap(d => d.items.map(i => ({ ...i, _d: d })));
+  const by = {}; items.forEach(i => { const c = by[i.body] ||= { New: 0, Delete: 0, Changed: 0, 'Changed (Tag 변경)': 0, 'No Change': 0, 'New (HOLD)': 0, prev: 0, live: 0 };
+    c[i.final]++; c.prev += !!i.prev; c.live += i.final !== 'Delete'; });
+  const bodies = Object.keys(by).sort((a, b) => (b === 'Ball') - (a === 'Ball') || (b === 'Butterfly') - (a === 'Butterfly') || a.localeCompare(b));
+  const T = items.filter(i => !P.body || i.body === P.body).reduce((t, i) => { t[i.final] = (t[i.final] || 0) + 1; t.prev += !!i.prev; t.live += i.final !== 'Delete'; return t; }, { prev: 0, live: 0 });
+  const kpi = (l, n, sub, cls) => `<div class="pk ${cls || ''}"><div class="pkl">${l}</div><div class="pkn">${n}</div>${sub ? `<div class="soft">${sub}</div>` : ''}</div>`;
+  const dlt = T.live - T.prev;
+  const opt = (d, slot) => {
+    const cur = d.ids[slot];
+    return (slot === 1 ? `<option value="0" ${cur ? '' : 'selected'}>— 없음 (두 Rev. 만) —</option>` : '') + d.choices.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>Rev.${esc(c.rev || '?')} · ${esc(c.filename)}</option>`).join('');
+  };
+  el.innerHTML = `<div class="vh"><h2>최종 검토 (PR Review)</h2><span class="soft">이전 Rev. 을 기준으로 최신 · 최종 Rev. 을 Tag 마다 세 줄로 — 빨간 글씨 = 이전 Rev. 과 다른 값 · 최종 Rev. 의 'is missing' 표기는 HOLD 로 추가</span>
+      <span class="sp"></span><button class="pbig pri" data-prxl="compare" title="Tag 마다 이전 · 최신 · 최종 (· 사유) 행 · No. 와 최종 Status 셀 병합 · 바뀐 값 빨간 굵은 글씨 · Summary 시트">⇩ PDS Compare (v9 양식)</button>
+      <button class="pbig pri" data-prxl="qty" title="왼쪽 이전 Rev. 목록 · 오른쪽 최종 목록 (Keep / New / Delete) · Size×Rating · Function · Area · Body Type 수량표 (COUNTIFS)">⇩ Valve Q'ty</button></div>
+    ${docBar(sm.documents, true)}
+    <div class="card prsel"><table class="t"><thead><tr><th>PDS 문서</th><th>Area</th><th>이전 Rev. (비교 기준)</th><th>최신 Rev.</th><th>최종 Rev.</th><th>최종 Rev. 'is missing'</th><th>Tag 이전 → 최종</th></tr></thead><tbody>
+      ${docs.map(d => `<tr><td><b>${esc(d.doc_no)}</b>${d.title ? `<div class="soft">${esc(short(d.title) || d.title.slice(0, 50))}</div>` : ''}</td><td>${d.area ? `<span class="parea">${esc(d.area)}</span>` : ''}</td>
+        ${[0, 1, 2].map(k => `<td><select data-rs="${esc(d.doc_no)}" data-k="${k}">${opt(d, k)}</select></td>`).join('')}
+        <td>${d.missing.length ? d.missing.map(t => `<span class="pst st-h">${esc(t)}</span>`).join(' ') : '<span class="soft">없음</span>'}</td>
+        <td class="mono">${d.counts.prev_tags} → ${d.counts.final_tags}</td></tr>`).join('')}</tbody></table></div>
+    <div class="prbody">${['', ...bodies].map(b => `<button data-body="${esc(b)}" class="${P.body === b ? 'on' : ''}">${b ? esc(b) : '전체 Body'} <b>${b ? by[b].live : items.filter(i => i.final !== 'Delete').length}</b></button>`).join('')}
+      <span class="soft">Body 별 최종 수량 (삭제 제외) — HOLD 의 Body 는 유사 Tag 기준</span></div>
+    <div class="pkpis prk">${kpi('이전 수량', T.prev, docs.map(d => d.revs[0]).filter((v, i, a) => a.indexOf(v) === i).join(' · '))}
+      ${kpi('최종 수량', T.live, `${dlt >= 0 ? '+' : ''}${dlt} (이전 대비)`, 'pk-main')}
+      ${kpi('추가 New', T.New || 0, '최종 Rev. 에만', 'pk-n')}${kpi('HOLD 추가', T['New (HOLD)'] || 0, "'is missing' 표기", 'pk-h')}
+      ${kpi('삭제', T.Delete || 0, 'No. 없음', 'pk-d')}${kpi('변경', T.Changed || 0, '값이 바뀐 Tag', 'pk-c')}
+      ${kpi('Tag 변경', T['Changed (Tag 변경)'] || 0, 'Rev. 비교에서 지정', 'pk-r')}${kpi('변경 없음', T['No Change'] || 0, '', '')}</div>
+    <div class="rchips"><button data-fs="">전체<b>${items.length}</b></button>${R0.finals.map(s => `<button data-fs="${esc(s)}">${fsp(s)}<b>${items.filter(i => i.final === s && (!P.body || i.body === P.body)).length}</b></button>`).join('')}
+      <label class="xchk"><input type="checkbox" data-onlychg ${P.prOnly ? 'checked' : ''}> 바뀐 열만</label>
+      <input class="tq" placeholder="Tag · Location 찾기" value="${esc(P.rq)}">
+      <span class="xleg"><b class="xr">붉은 굵은 글씨</b> 이전 Rev. 과 다른 값 <i class="lg-f">최종</i> <i class="lg-h">HOLD</i> <i class="lg-w">사유</i> <s>취소선</s> 없어진 Tag</span><span class="soft" data-cnt></span></div>
+    <div data-grid></div>`;
+  const view = () => {
+    const q = P.rq.toUpperCase();
+    const its = items.filter(i => (!P.fs || i.final === P.fs) && (!P.body || i.body === P.body)
+      && (!q || [i.tag, i.old_tag, i.fin?.location, i.prev?.location].join(' ').toUpperCase().includes(q)));
+    const keys = P.prOnly ? F.map(f => f.key).filter(k => its.some(i => i.final_diff.includes(k) || i.latest_diff.includes(k))) : F.map(f => f.key);
+    const many = docs.length > 1;
+    const cols = [{ label: 'No.', w: 44 }, { label: '최종 Status', w: 132 }, ...(many ? [{ label: 'PDS 문서', w: 140 }] : []), { label: 'Row', w: 48 }, { label: 'Status', w: 96 },
+      { label: 'Tag', w: 120 }, { label: '이전 Tag', w: 96 }, { label: '유사 Tag (참고)', w: 104 }, { label: 'Rev.', w: 64 }, { label: 'Body', w: 70 },
+      ...keys.map(k => ({ label: lab[k], w: fw(k) })), { label: '비고 / 사유', w: 360 }];
+    const rows = [];
+    its.forEach(i => {
+      const d = i._d, rv = d.revs;
+      const reason = ['Changed (Tag 변경)', 'Delete', 'New (HOLD)'].includes(i.final) || (i.suspect || []).length
+        ? [i.note, (i.suspect || []).length && ['New', 'Delete'].includes(i.final) ? `변경 의심 (같은 Location · Line Size): ${i.suspect.join(', ')}` : ''].filter(Boolean).join(' · ') : '';
+      const seq = [['이전', rv[0], i.prev, []], ...(rv[1] ? [['최신', rv[1], i.latest, i.latest_diff]] : []), ['최종', rv[2], i.fin, i.final_diff], ...(reason ? [['사유', '', null, []]] : [])];
+      seq.forEach(([kind, rev, vals, dif], j) => {
+        const gone = kind === '이전' && ['Delete', 'Changed (Tag 변경)'].includes(i.final);
+        const st = kind === '이전' ? '' : kind === '사유' ? { 'Changed (Tag 변경)': 'Tag 변경', 'New (HOLD)': 'HOLD' }[i.final] || i.final
+          : kind === '최종' ? (vals ? i.final : '(없음)') : vals ? (i.prev ? (dif.length ? 'Changed' : 'No Change') : 'New') : '(없음)';
+        const cells = [{ v: j ? '' : (i.no ?? ''), c: 'xn' + (j ? ' xm' : ''), t: i.no == null ? 'No. 없음 = 삭제' : String(i.no) },
+          { v: j ? '' : i.final, c: `xs ${FST[i.final] || ''}${j ? ' xm' : ''}`, t: i.final },
+          ...(many ? [{ v: j ? '' : d.doc_no, c: j ? 'xm' : '' }] : []),
+          { v: kind, c: 'xrow' }, { v: st, c: kind === '최종' ? 'xb' : '' },
+          { v: kind === '사유' ? '' : vals?.tag || (kind === '이전' ? '(이전 Rev. 에 없음)' : ''), c: gone ? 'xstk' : vals ? 'xb' : 'xna' },
+          { v: kind === '최종' && i.final === 'Changed (Tag 변경)' ? i.old_tag : '', c: 'xb' },
+          { v: kind === '최종' ? i.sim || '' : '', c: 'xsim', t: i.sim ? `유사 Tag ${i.sim} — 같은 Body · Size (가장 가까운) · Pipe Class · MOV/On-Off · 이전 Rev. 에 있던 Tag 순 (참고만, 값은 가져오지 않음)` : '' },
+          { v: rev || '' }, { v: kind === '최종' || (kind === '이전' && !rv[1] && !i.fin) ? i.body : '' }];
+        keys.forEach((k, x) => {
+          if (kind === '사유') { cells.push({ v: '' }); return; }
+          if (!vals) { cells.push({ v: '' }); return; }
+          const v = vals[k] ?? '', red = dif.includes(k);
+          cells.push({ v, c: (red ? 'xr' : '') + (v === 'HOLD' ? ' xhold' : ''), t: red ? `${lab[k]}: 이전 ${i.prev?.[k] ?? ''} → ${kind} ${v}` : v });
+        });
+        cells.push({ v: kind === '사유' ? reason : '', c: 'xnote', t: reason });
+        rows.push({ cls: [j ? '' : 'xt', kind === '최종' ? (i.final === 'New (HOLD)' ? 'pr-hold' : 'pr-fin') : kind === '사유' ? 'pr-why' : ''].join(' '), cells });
+      });
+    });
+    $('[data-cnt]', el).textContent = `Tag ${its.length}개 · ${rows.length}줄`;
+    $$('[data-fs]', el).forEach(b => b.classList.toggle('on', b.dataset.fs === P.fs));
+    if (grids.prv && grids.prv._k === keys.join()) grids.prv.setRows(rows);
+    else { grid('prv', $('[data-grid]', el), { cols, rows, freeze: many ? 7 : 6 }); grids.prv._k = keys.join(); }
+  };
+  view();
+  $$('[data-fs]', el).forEach(b => b.onclick = () => { P.fs = b.dataset.fs; view(); });
+  $$('[data-body]', el).forEach(b => b.onclick = () => { P.body = b.dataset.body; renderReview(); });
+  $('[data-onlychg]', el).onchange = e => { P.prOnly = e.target.checked; view(); };
+  let tm = 0;
+  $('.tq', el).oninput = e => { clearTimeout(tm); tm = setTimeout(() => { P.rq = e.target.value; view(); }, 120); };
+  $$('[data-rs]', el).forEach(s => s.onchange = () => {
+    const d = docs.find(x => x.doc_no === s.dataset.rs), ids = [...d.ids].map(v => v || 0); ids[+s.dataset.k] = +s.value;
+    if (ids[0] === ids[2]) { toast('이전 Rev. 과 최종 Rev. 이 같습니다', 1); s.value = d.ids[+s.dataset.k] || 0; return; }
+    P.sel[d.doc_no] = ids; LS.set('pds.prsel', P.sel); renderReview();
+  });
+  $$('[data-prxl]', el).forEach(b => b.onclick = () => prXl(b.dataset.prxl));
+  bindDocBar(el, renderReview);
+}
+
 buildMenu();
-const RUN = { pdash: renderDash, psum: renderSum, ptags: renderTags, pcmp: renderCmp };
+const RUN = { pdash: renderDash, prv: renderReview, psum: renderSum, ptags: renderTags, pcmp: renderCmp };
 window.PDS = { render(v) { P.sum = null; P.tags = null; P.ckey = null;          // each menu visit reads afresh (a PDS just uploaded shows at once)
   (RUN[v] || renderDash)().catch(e => { console.error(e); toast(e.message, 1); }); } };
 })();

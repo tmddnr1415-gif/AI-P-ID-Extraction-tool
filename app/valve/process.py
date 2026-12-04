@@ -215,7 +215,8 @@ def scan(path: str) -> dict:
     return {"v": 1, "tag_pages": tag_pages, "zone_by_page": zones}
 
 
-READER_V = 4          # valve43: rules drawn cell by cell · rows split by their rules — older reads are read again
+READER_V = 5          # valve43: rules drawn cell by cell · rows split by their rules — older reads are read again
+                      # valve59: + "missing" (a reviewer's '<tag> is missing' in the text or a comment box)
 
 
 @extract.pdf_locked
@@ -225,7 +226,13 @@ def read_process_data(path: str) -> dict:
     m = extract._ANY_DOC_RE.search(doc[0].get_text()) if doc.page_count else None
     dn = m.group(0) if m else ""
     texts = [doc[i].get_text() for i in range(min(3, doc.page_count))]
+    from app.valve import prreview
+    missing: list[str] = []
     for i, page in enumerate(doc):
+        notes = [page.get_text()] + [(a.info or {}).get("content", "") for a in (page.annots() or [])]
+        for t in prreview.missing_of("\n".join(notes)):
+            if t not in missing:
+                missing.append(t)
         r = read_page(page, i + 1)
         if r:
             pages.append({"page": r["page"], "title": r["title"], "rows": len(r["rows"]), "columns": r["columns"]})   # valve43: + columns
@@ -234,7 +241,8 @@ def read_process_data(path: str) -> dict:
     for r in rows:
         by.setdefault(r["tag_key"], r)                                   # first row wins (a tag listed twice = same data)
     from app.valve import pdsrev
-    return {"v": READER_V, "doc_no": dn, "rev": pdsrev.rev_of(texts), "title": pdsrev.title_of(texts), "pages": pages, "rows": rows, "by_tag": by, "n_tags": len(by)}
+    return {"v": READER_V, "doc_no": dn, "rev": pdsrev.rev_of(texts), "title": pdsrev.title_of(texts), "pages": pages, "rows": rows, "by_tag": by, "n_tags": len(by),
+            "missing": missing}
 
 
 # ── comparing ─────────────────────────────────────────────────────────────────────
