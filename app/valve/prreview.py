@@ -406,17 +406,24 @@ def qty_workbook(docs: list[dict]) -> bytes:
     for i, h in enumerate(RH):
         c = ws.cell(2, 39 + i, h)
         c.font, c.fill, c.border, c.alignment = f(bold=True, color="FFFFFF"), S["head"], box, al(horizontal="center", wrap_text=True)
+    from copy import copy
+    made: dict = {}
+
+    def look(c, key):                                    # valve60: each distinct look built once, then copied
+        if key in made:
+            c._style = copy(made[key])
+            return
+        strike, red, fl = key
+        c.font, c.border, c.fill = f(strike=strike, color="C00000" if red else None), box, fill(fl)
+        made[key] = copy(c._style)
     for n, x in enumerate(before, 1):
         for i, v in enumerate([n, x["area"], x["tag"], x["doc_no"], x["rev"], x["prefix"], x["function"], x["body"], x["size"], x["rating"], x["pclass"], x["note"]]):
-            c = ws.cell(2 + n, 12 + i, v if v != "" else None)
-            c.font, c.border = f(), box
+            look(ws.cell(2 + n, 12 + i, v if v != "" else None), (False, False, ""))
     SF = {"New": "C6E0B4", "Delete": "D9D9D9"}
     for n, x in enumerate(after, 1):
+        fl = "FCE4D6" if x["final"] == F_HOLD else SF.get(x["status"], "")
         for i, v in enumerate([n, x["status"], x["area"], x["tag"], x["doc_no"], x["rev"], x["prefix"], x["function"], x["body"], x["size"], x["rating"], x["pclass"], x["note"]]):
-            c = ws.cell(2 + n, 39 + i, v if v != "" else None)
-            c.font = f(strike=x["status"] == "Delete", color="C00000" if v == HOLD else None)
-            c.border = box
-            c.fill = fill("FCE4D6" if x["final"] == F_HOLD else SF.get(x["status"], ""))
+            look(ws.cell(2 + n, 39 + i, v if v != "" else None), (x["status"] == "Delete", v == HOLD, fl))
     # tables: (title, row values, column header, criteria builder)
     Lr = {"st": None, "size": f"$T${b1}:$T${b2}", "rating": f"$U${b1}:$U${b2}", "fn": f"$R${b1}:$R${b2}", "area": f"$M${b1}:$M${b2}", "body": f"$S${b1}:$S${b2}"}
     Rr = {"st": f"$AN${a1}:$AN${a2}", "size": f"$AV${a1}:$AV${a2}", "rating": f"$AW${a1}:$AW${a2}", "fn": f"$AT${a1}:$AT${a2}", "area": f"$AO${a1}:$AO${a2}", "body": f"$AU${a1}:$AU${a2}"}

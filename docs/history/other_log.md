@@ -532,3 +532,12 @@
 - API `GET /pds/review` · `GET /pds_review.xlsx?kind=compare|qty` (sel 로 Rev. 고르기). 화면 pds.js `#prv` — Rev. 고르기 표 · Body 칩 ·
   KPI 8칸 · 상태 칩 · xgrid(최종 행 파랑 · HOLD 주황 · 사유 노랑 · 취소선). 내려받기 버튼 2개.
 - 시험 `tests/test_valve_prreview.py` 7건(가짜 PDS). 스냅숏 · UI 감사는 실자료 폴더가 초기화돼 못 돌림.
+
+### 2026-12-04 · valve60 — PDS 화면 속도 (오케스트레이터 전달: "PDS 비교검토 원활하게 쉽고 빠르게")
+- 사용자: PDS 올리기 시뮬레이션 + 첨부 대시보드 참고 UI 시안 → 시안은 별도 작업본에만, 사용자 "UI 는 원래대로" → 반영 안 함.
+- 예열: 첫 단계 'pds' 가 모든 PDS Rev. 을 읽음(READER_V 올린 뒤 회사 첫 열기 문제). 읽기는 잠금 하나로(예열과 첫 클릭이 같은 PDF 를 두 번 읽지 않게),
+  Process Data 검토(_process_for)도 같은 길로. 진행은 `GET /pds/progress` → 화면 위 'PDS 읽는 중 n/N'.
+- 캐시: /pds/summary · tags · change_summary · review 는 `_cached`(업로드 · Tag 연결 · 확정 때만 다시 계산, ETag 304). 마지막 예열 단계 'pds-view' 가 미리 채움.
+- Excel: openpyxl 이 셀마다 새 모양을 등록하던 것 → 모양별 한 번 만들어 복사. Compare 6문서 257→7.5s · Q'ty 3.5→0.9s.
+- 측정(가짜 PDS 30문서×3Rev.×500Tag, 판독 버전 올린 상태): 전 = summary 첫 162s · review 다시 6.7s · Compare Excel 281s /
+  후 = 예열 116s(배경, n/N 표시) 뒤 첫 열기 1.9s · 다시 0.6s · Compare 43s · 한 문서만 0.01s. 판 표시 valve60.

@@ -1,6 +1,6 @@
 # 인수인계 — "VALVE Datasheet 검토" 세션 (상한 15KB · 목표 12KB 아래 · 덧붙이지 말고 고쳐 쓴다)
 
-## 지금 상태 (2026-12-03 · valve59)
+## 지금 상태 (2026-12-04 · valve60)
 
 - 브랜치 `ccr-efbe7e75-n915ze`. 무엇: P&ID 서버(8000) `/valve/` — 대시보드 **Datasheet** 메뉴의 Valve(Ball · Globe · Butterfly · PSV) ·
   Instrument 14종 · 현황판 · Instrument/IO List · 공통 자료.
@@ -63,6 +63,10 @@
   HOLD = 최종 Rev. 본문·주석상자의 '<Tag> is missing' (process `READER_V 5` · `missing`) — 값 HOLD, 유사 Tag 는 참고만.
   API `GET /pds/review?doc_no=&sel={doc:[이전,최신|0,최종]}` · `GET /pds_review.xlsx?kind=compare|qty`. Excel = v9 양식 Compare(Summary Ball/Butterfly)
   · Q'ty 양식(A..I 이전 표 · L..W 이전 목록 · Y..AJ 최종 표 · AM..AY 최종 목록, COUNTIFS). Rating = Pipe Class 첫 글자(1/3/6/9/X), 그 밖 빈칸.
+  valve60 (속도): 예열 첫 단계 'pds' = 모든 PDS Rev. 을 한 번(잠금 `_PDS_LOCK`, 진행 `_PDS_PROG` → `GET /pds/progress`, 화면 위 'PDS 읽는 중 n/N'),
+  마지막 단계 'pds-view' = summary · review · change_summary 답을 `_cached` 로(쓰기 전까지 재사용 · ETag 304). `_pr_docs` 는 `_PR_MEMO`.
+  Excel 은 셀 모양을 한 번 만들어 복사(`style`/`look`). 30문서×3Rev.×500Tag: 첫 열기 ~170s→1.9s(예열 116s 뒤) · 다시 0.6s · Compare 281→43s.
+  UI 개선 시안(배너 · 아이콘 카드 · 활동 · 할 일)은 사용자 '원래대로' → 반영 안 함.
   남은 것: 실 261129 PDF 의 'Rev 열이 Sr no. 앞' · 파란 검토 글씨 읽기(scratchpad rd.py 방식)는 아직 리더에 안 넣음 — PDF 를 다시 받아 확인 후.
   저장 = 기준 프로젝트 project_setting `pds.links.<문서 번호>` ({새 tag: {old, by, at}}) · `PUT /projects/{pid}/pds/links` · 프로그램은 짝을 추정하지 않음. PDS 는 여기서 올려도 공통 자료와 같은 곳(기준 프로젝트)에 보관. 검토는 이제 **문서 번호마다 최신 Rev.** 을 합쳐 씀
   (`api._process_for` — 98 · 999 · 315 동시). PDS 표 읽기: 칸마다 끊긴 세로 괘선 이어 붙임 · 가로 괘선으로 줄 나눔(`process._rebox`, `READER_V=2` → 예전 읽음은 자동 다시 읽기).
