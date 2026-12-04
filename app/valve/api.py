@@ -842,7 +842,7 @@ def _rules_fingerprint() -> str:
 
 
 _RULES_FP = _rules_fingerprint()
-VERSION = "valve58"                       # shown in Settings › 정보 and the footer; bump with every package
+VERSION = "valve60"                       # shown in Settings › 정보 and the footer; bump with every package
 
 
 @router.get("/api/valve/version")
