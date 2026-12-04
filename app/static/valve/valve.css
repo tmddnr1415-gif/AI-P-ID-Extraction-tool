@@ -1091,5 +1091,7 @@ table.xgt td.xm0 { color: #333; font-size: 11px; }
 table.xgt tr.pr-fin td { background: #ddebf7; } table.xgt tr.pr-hold td { background: #fce4d6; } table.xgt tr.pr-why td { background: #fff2cc; }
 table.xgt td.st-h { background: #fce4d6; color: #c55a11; } table.xgt td.xstk { text-decoration: line-through; color: #7f7f7f; }
 table.xgt td.xhold { color: #c00000; font-weight: 700; } table.xgt td.xsim { color: #2f5597; }
+table.xgt select.xsimsel { font-size: 11px; height: 18px; max-width: 140px; padding: 0 2px; color: #2f5597; }
+table.xgt td.xsimok { background: #e2efda; } table.xgt td.xsim b.xsimv { color: #375623; margin-right: 3px; }
 .xleg i.lg-f, .xleg i.lg-h, .xleg i.lg-w { font-style: normal; padding: 0 6px; border-radius: 4px; margin-left: 6px; }
 .xleg i.lg-f { background: #ddebf7; } .xleg i.lg-h { background: #fce4d6; } .xleg i.lg-w { background: #fff2cc; }

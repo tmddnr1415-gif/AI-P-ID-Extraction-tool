@@ -62,7 +62,25 @@ def test_three_rev_review_statuses_numbering_and_hold(tmp_path):
     nos = [x["no"] for x in R["items"]]
     assert nos[:7] == [1, 2, 3, 4, None, None, 7] and nos[-1] == len(nos)                         # 이전 order, then New / HOLD
     assert R["counts"]["New (HOLD)"] == 1 and R["counts"]["prev_tags"] == 7
+    assert h["sim_cands"][0] == "77MOV001" and h["sim_conf"] is None and by["77XV200"]["sim"] == by["77XV200"]["sim_cands"][0]
     assert prreview.rating_of("XC0K8") == "1500#" and prreview.rating_of("1C0K8") == "150#" and prreview.rating_of("YC0KL-N") == ""
+
+
+def test_user_confirmed_similar_tag_replaces_the_automatic_pick(tmp_path):
+    """valve61 (user 2026-12-04): the engineer picks / confirms the similar tag of a New · HOLD tag."""
+    from app.valve import prreview
+    prev, lat, fin = _three(tmp_path)
+    auto = {x["tag"]: x for x in prreview.review(prev, lat, fin)["items"]}
+    other = next(t for t in auto["77XV200"]["sim_cands"][1:])
+    R = prreview.review(prev, lat, fin, None, {"77XV200": {"sim": other, "by": "kim", "at": "2026-12-04 10:00"},
+                                               "77MOV002": {"sim": "77XV001", "by": "kim", "at": "2026-12-04"}})
+    by = {x["tag"]: x for x in R["items"]}
+    assert by["77XV200"]["sim"] == other and by["77XV200"]["sim_conf"]["by"] == "kim"
+    assert prreview.sim_text(by["77XV200"]) == f"유사 Tag: {other} (사용자 확정 · kim 2026-12-04)"
+    h = by["77MOV002"]
+    assert h["sim"] == "77XV001" and "77XV001" in h["sim_cands"] and "(사용자 확정)" in h["note"] and h["body"] == "Ball"
+    gone = prreview.review(prev, lat, fin, None, {"77XV200": {"sim": "77XV999"}})               # no longer in the 최종 Rev.
+    assert {x["tag"]: x for x in gone["items"]}["77XV200"]["sim_conf"] is None
 
 
 def _docs(tmp_path):
@@ -152,6 +170,18 @@ def test_review_api_and_downloads(tmp_path, monkeypatch):
     c.put(f"/api/valve/projects/{pid}/pds/links", json={"doc_no": DN, "new_tag": "77XV104", "old_tag": "77XV004"})
     r2 = c.get(f"/api/valve/projects/{pid}/pds/review", headers={"if-none-match": et})
     assert r2.status_code == 200 and r2.json()["documents"][0]["counts"]["Changed (Tag 변경)"] == 1
+    # valve61: confirm the similar tag of the HOLD tag → '사용자 확정' on screen and in the Compare Excel · empty = automatic again
+    it = next(x for x in r2.json()["documents"][0]["items"] if x["tag"] == "77MOV002")
+    assert it["sim_cands"] and it["sim_conf"] is None
+    assert c.put(f"/api/valve/projects/{pid}/pds/sim", json={"doc_no": DN, "tag": "77MOV002", "sim": "77MOV002"}).json().get("error")
+    c.put(f"/api/valve/projects/{pid}/pds/sim", json={"doc_no": DN, "tag": "77MOV002", "sim": it["sim_cands"][0]})
+    it = next(x for x in c.get(f"/api/valve/projects/{pid}/pds/review").json()["documents"][0]["items"] if x["tag"] == "77MOV002")
+    assert it["sim_conf"] and it["sim"] == it["sim_cands"][0]
+    wb = openpyxl.load_workbook(io.BytesIO(c.get(f"/api/valve/projects/{pid}/pds_review.xlsx").content))
+    assert any("사용자 확정" in str(v) for row in wb.worksheets[1].iter_rows(values_only=True) for v in row if v)
+    c.put(f"/api/valve/projects/{pid}/pds/sim", json={"doc_no": DN, "tag": "77MOV002", "sim": ""})
+    it = next(x for x in c.get(f"/api/valve/projects/{pid}/pds/review").json()["documents"][0]["items"] if x["tag"] == "77MOV002")
+    assert it["sim_conf"] is None
     for kind in ("compare", "qty"):
         r = c.get(f"/api/valve/projects/{pid}/pds_review.xlsx", params={"kind": kind})
         assert r.status_code == 200 and r.headers["x-count"] == "1" and r.content[:2] == b"PK"
@@ -161,4 +191,5 @@ def test_review_page_is_wired():
     from pathlib import Path
     js = Path("app/static/valve/pds.js").read_text(encoding="utf-8")
     assert "'prv'" in js and "pds_review.xlsx" in js and 'data-prxl="qty"' in js
+    assert "pds/${path}" in js and "select.xsimsel" in js and "data-simok" in js and "onAction }" in js   # valve61
     assert "'prv'" in Path("app/static/valve/valve.js").read_text(encoding="utf-8")

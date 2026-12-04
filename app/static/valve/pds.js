@@ -310,8 +310,8 @@ const prXl = kind => {
   return download(`/projects/${S.pid}/pds_review.xlsx?kind=${kind}${docs}&${selQ()}`)
     .then(r => toast(`${kind === 'qty' ? "Valve Q'ty" : 'PDS Compare (PR Review)'} Excel — PDS ${r.headers.get('X-Count')}개`)).catch(e => toast(e.message, 1));
 };
-async function renderReview() {
-  const el = $('#v-prv');
+async function renderReview(keep) {
+  const el = $('#v-prv'), at = keep && grids.prv ? grids.prv.getScroll() : null;
   const done = loading(el, '최종 검토 (PR Review)');
   const [sm, R0] = await Promise.all([getSum(true), api('GET', `/projects/${S.pid}/pds/review?${selQ()}`)]).finally(done);
   const docsAll = R0.documents, docs = docsAll.filter(d => inSel(d.doc_no));
@@ -347,12 +347,47 @@ async function renderReview() {
       ${kpi('최종 수량', T.live, `${dlt >= 0 ? '+' : ''}${dlt} (이전 대비)`, 'pk-main')}
       ${kpi('추가 New', T.New || 0, '최종 Rev. 에만', 'pk-n')}${kpi('HOLD 추가', T['New (HOLD)'] || 0, "'is missing' 표기", 'pk-h')}
       ${kpi('삭제', T.Delete || 0, 'No. 없음', 'pk-d')}${kpi('변경', T.Changed || 0, '값이 바뀐 Tag', 'pk-c')}
-      ${kpi('Tag 변경', T['Changed (Tag 변경)'] || 0, 'Rev. 비교에서 지정', 'pk-r')}${kpi('변경 없음', T['No Change'] || 0, '', '')}</div>
+      ${kpi('Tag 변경', T['Changed (Tag 변경)'] || 0, '이전 Tag 지정 (확정)', 'pk-r')}${kpi('변경 없음', T['No Change'] || 0, '', '')}</div>
     <div class="rchips"><button data-fs="">전체<b>${items.length}</b></button>${R0.finals.map(s => `<button data-fs="${esc(s)}">${fsp(s)}<b>${items.filter(i => i.final === s && (!P.body || i.body === P.body)).length}</b></button>`).join('')}
       <label class="xchk"><input type="checkbox" data-onlychg ${P.prOnly ? 'checked' : ''}> 바뀐 열만</label>
       <input class="tq" placeholder="Tag · Location 찾기" value="${esc(P.rq)}">
-      <span class="xleg"><b class="xr">붉은 굵은 글씨</b> 이전 Rev. 과 다른 값 <i class="lg-f">최종</i> <i class="lg-h">HOLD</i> <i class="lg-w">사유</i> <s>취소선</s> 없어진 Tag</span><span class="soft" data-cnt></span></div>
+      <span class="xleg"><b class="xr">붉은 굵은 글씨</b> 이전 Rev. 과 다른 값 <i class="lg-f">최종</i> <i class="lg-h">HOLD</i> <i class="lg-w">사유</i> <s>취소선</s> 없어진 Tag</span>
+      <span class="soft" title="New · HOLD 의 유사 Tag — 자동으로 고른 것 중 사용자가 ✓ 확정하거나 목록에서 바꾼 수">유사 Tag 확정 <b>${items.filter(i => i.sim_conf).length}</b> / ${items.filter(i => (i.sim_cands || []).length).length}</span><span class="soft" data-cnt></span></div>
     <div data-grid></div>`;
+  // valve61 (user 2026-12-04: '유사태그 · 사용자의 확정 선택'): on the 최종 row — New: name its earlier tag (Tag 변경, as in
+  // Rev. 비교) · Tag 변경: ✕ undo · New / HOLD: pick or ✓ confirm the similar tag (kept per PDS, shown '사용자 확정' in Excel)
+  const delsOf = i => items.filter(d => d._d === i._d && d.final === 'Delete');
+  const when = c => `${c?.by || ''} ${(c?.at || '').slice(0, 10)}`.trim();
+  const prevCell = i => {
+    if (i.final === 'Changed (Tag 변경)') return { v: i.old_tag, c: 'xb xprev', t: `이전 Tag ${i.old_tag} — ✕ 로 지정 해제`,
+      h: `<b>${esc(i.old_tag)}</b> <button class="xunl" data-unl="${esc(i.tag)}" data-doc="${esc(i._d.doc_no)}" title="Tag 변경 지정 해제 — 다시 New · Delete 로">✕</button>` };
+    if (i.final !== 'New' || !delsOf(i).length) return { v: '', c: 'xb' };
+    const sus = i.suspect || [];
+    return { v: '', c: 'xprev', t: 'New — 이전 Rev. 의 Tag 를 지정하면 Tag 변경 (값끼리 비교 · Summary · Excel 반영)',
+      h: `<select class="xlink" data-new="${esc(i.tag)}" data-doc="${esc(i._d.doc_no)}"><option value="">이전 Tag 지정…</option>${[...delsOf(i)]
+        .sort((a, b) => sus.includes(b.tag) - sus.includes(a.tag)).map(d => `<option value="${esc(d.tag)}">${sus.includes(d.tag) ? '★ 변경 의심 · ' : ''}${esc(d.tag)}</option>`).join('')}</select>` };
+  };
+  const simCell = i => {
+    const cs = i.sim_cands || [];
+    if (!cs.length) return { v: i.sim || '', c: 'xsim' };
+    const ok = !!i.sim_conf;
+    const tip = ok ? `유사 Tag ${i.sim} — 사용자 확정 (${when(i.sim_conf)}) · 목록에서 바꾸거나 '자동' 으로 되돌림`
+      : `유사 Tag ${i.sim} — 자동 (같은 Body · Size 가장 가까운 · Pipe Class · MOV/On-Off · 이전 Rev. 에 있던 Tag 순) · ✓ 로 확정하거나 목록에서 다른 Tag 선택`;
+    return { v: i.sim, c: 'xsim' + (ok ? ' xsimok' : ''), t: tip,
+      h: `${ok ? '<b class="xsimv" title="사용자 확정">✓</b>' : `<button class="xok" data-simok="${esc(i.tag)}" data-sim="${esc(i.sim)}" data-doc="${esc(i._d.doc_no)}" title="이 유사 Tag 로 확정">✓</button>`}<select class="xsimsel" data-tag="${esc(i.tag)}" data-doc="${esc(i._d.doc_no)}">${
+        cs.map((t, n) => `<option value="${esc(t)}" ${t === i.sim ? 'selected' : ''}>${esc(t)}${!ok && n === 0 ? ' (자동)' : ''}</option>`).join('')}${ok ? '<option value="">↺ 자동으로</option>' : ''}</select>` };
+  };
+  const put = async (path, body, msg) => {
+    try { await api('PUT', `/projects/${S.pid}/pds/${path}`, body); toast(msg); renderReview(true); } catch (e) { toast(e.message, 1); } };
+  const onAction = (t, e) => {
+    if (t.matches('select.xlink') && e.type === 'change' && t.value)
+      put('links', { doc_no: t.dataset.doc, new_tag: t.dataset.new, old_tag: t.value }, `${t.dataset.new} ← 이전 ${t.value} : Tag 변경으로 확정 (Summary · Excel 반영)`);
+    else if (t.matches('[data-unl]') && e.type === 'click') put('links', { doc_no: t.dataset.doc, new_tag: t.dataset.unl, old_tag: '' }, `${t.dataset.unl} Tag 변경 지정 해제`);
+    else if (t.matches('select.xsimsel') && e.type === 'change')
+      put('sim', { doc_no: t.dataset.doc, tag: t.dataset.tag, sim: t.value }, t.value ? `${t.dataset.tag} 유사 Tag = ${t.value} (사용자 확정)` : `${t.dataset.tag} 유사 Tag 자동으로 되돌림`);
+    else if (t.matches('[data-simok]') && e.type === 'click') put('sim', { doc_no: t.dataset.doc, tag: t.dataset.simok, sim: t.dataset.sim }, `${t.dataset.simok} 유사 Tag = ${t.dataset.sim} (사용자 확정)`);
+  };
+  let fresh = true;
   const view = () => {
     const q = P.rq.toUpperCase();
     const its = items.filter(i => (!P.fs || i.final === P.fs) && (!P.body || i.body === P.body)
@@ -360,7 +395,7 @@ async function renderReview() {
     const keys = P.prOnly ? F.map(f => f.key).filter(k => its.some(i => i.final_diff.includes(k) || i.latest_diff.includes(k))) : F.map(f => f.key);
     const many = docs.length > 1;
     const cols = [{ label: 'No.', w: 44 }, { label: '최종 Status', w: 132 }, ...(many ? [{ label: 'PDS 문서', w: 140 }] : []), { label: 'Row', w: 48 }, { label: 'Status', w: 96 },
-      { label: 'Tag', w: 120 }, { label: '이전 Tag', w: 96 }, { label: '유사 Tag (참고)', w: 104 }, { label: 'Rev.', w: 64 }, { label: 'Body', w: 70 },
+      { label: 'Tag', w: 120 }, { label: '이전 Tag', w: 170 }, { label: '유사 Tag', w: 178 }, { label: 'Rev.', w: 64 }, { label: 'Body', w: 70 },
       ...keys.map(k => ({ label: lab[k], w: fw(k) })), { label: '비고 / 사유', w: 360 }];
     const rows = [];
     its.forEach(i => {
@@ -377,8 +412,8 @@ async function renderReview() {
           ...(many ? [{ v: j ? '' : d.doc_no, c: j ? 'xm' : '' }] : []),
           { v: kind, c: 'xrow' }, { v: st, c: kind === '최종' ? 'xb' : '' },
           { v: kind === '사유' ? '' : vals?.tag || (kind === '이전' ? '(이전 Rev. 에 없음)' : ''), c: gone ? 'xstk' : vals ? 'xb' : 'xna' },
-          { v: kind === '최종' && i.final === 'Changed (Tag 변경)' ? i.old_tag : '', c: 'xb' },
-          { v: kind === '최종' ? i.sim || '' : '', c: 'xsim', t: i.sim ? `유사 Tag ${i.sim} — 같은 Body · Size (가장 가까운) · Pipe Class · MOV/On-Off · 이전 Rev. 에 있던 Tag 순 (참고만, 값은 가져오지 않음)` : '' },
+          kind === '최종' ? prevCell(i) : { v: '', c: 'xb' },
+          kind === '최종' ? simCell(i) : { v: '', c: 'xsim' },
           { v: rev || '' }, { v: kind === '최종' || (kind === '이전' && !rv[1] && !i.fin) ? i.body : '' }];
         keys.forEach((k, x) => {
           if (kind === '사유') { cells.push({ v: '' }); return; }
@@ -392,10 +427,12 @@ async function renderReview() {
     });
     $('[data-cnt]', el).textContent = `Tag ${its.length}개 · ${rows.length}줄`;
     $$('[data-fs]', el).forEach(b => b.classList.toggle('on', b.dataset.fs === P.fs));
-    if (grids.prv && grids.prv._k === keys.join()) grids.prv.setRows(rows);
-    else { grid('prv', $('[data-grid]', el), { cols, rows, freeze: many ? 7 : 6 }); grids.prv._k = keys.join(); }
+    if (!fresh && grids.prv && grids.prv._k === keys.join()) grids.prv.setRows(rows);
+    else { grid('prv', $('[data-grid]', el), { cols, rows, freeze: many ? 7 : 6, onAction }); grids.prv._k = keys.join(); }
+    fresh = false;
   };
   view();
+  if (at) grids.prv.setScroll(at[0], at[1]);
   $$('[data-fs]', el).forEach(b => b.onclick = () => { P.fs = b.dataset.fs; view(); });
   $$('[data-body]', el).forEach(b => b.onclick = () => { P.body = b.dataset.body; renderReview(); });
   $('[data-onlychg]', el).onchange = e => { P.prOnly = e.target.checked; view(); };
