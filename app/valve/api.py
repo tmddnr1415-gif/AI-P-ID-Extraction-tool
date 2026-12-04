@@ -632,9 +632,9 @@ def warm_enabled() -> bool:
 
 def _warm_steps(pid: int):
     con = store.connect()
-    return [("issues", lambda: project_issues(con, pid)), ("pms", lambda: _project_pms(con, pid)),
+    return [("pds", lambda: _pds_warm(pid)),                     # valve60: every PDS Rev. read first, counted (PDS 읽는 중 n/N)
+            ("issues", lambda: project_issues(con, pid)), ("pms", lambda: _project_pms(con, pid)),
             ("process", lambda: _project_process(con, pid)),
-            ("pds", lambda: _pds_warm(pid)),                     # valve60: every PDS Rev. read once, before the long steps
             ("summary", lambda: _cached("summary", pid, lambda c: _summary(pid))),             # valve29: the first click
             ("grid", lambda: _cached("grid", pid, lambda c: _json(_grid(c, pid)))),           # after a restart is ready too
             ("requirements", lambda: _cached("requirements", pid, lambda c: _json(_req_rows(c, pid)))),
@@ -1189,6 +1189,8 @@ def _process_for(con, pid):
     docs = _process_docs(con, pid)
     if not docs:
         return None, None
+    if any(d["id"] not in _PROC_CACHE for d in docs):   # valve60: unread PDS go through the one counted, locked read
+        _pds_groups(con, pid)
     newest, latest = docs[0], {}
     for d in docs:                                       # newest first: the first of a number is its latest Rev.
         P = _proc_parsed(d)

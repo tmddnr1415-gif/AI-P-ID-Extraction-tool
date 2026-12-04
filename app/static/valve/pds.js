@@ -411,6 +411,19 @@ async function renderReview() {
 }
 
 buildMenu();
+/* valve60: from the moment the page opens (its start-up also waits for the PDS), a line on top counts the PDS being read */
+(function readBanner() {
+  let n = 0;
+  const tick = () => api('GET', `/projects/${S.pid || Q.get('pid') || 0}/pds/progress`).then(p => {
+    let b = $('#pdsread');
+    if (p.reading) {
+      if (!b) { b = document.createElement('div'); b.id = 'pdsread'; b.className = 'banner info'; $('#views').prepend(b); }
+      b.textContent = `PDS 읽는 중 ${p.done}/${p.total} — 프로그램이 새로 바뀐 뒤 처음 한 번만 읽습니다 (다음부터는 바로 열립니다)`;
+    } else if (b) b.remove();
+    if (p.reading || ++n < 8) setTimeout(tick, 800);
+  }).catch(() => { if (++n < 8) setTimeout(tick, 800); });
+  setTimeout(tick, 300);
+})();
 const RUN = { pdash: renderDash, prv: renderReview, psum: renderSum, ptags: renderTags, pcmp: renderCmp };
 window.PDS = { render(v) { P.sum = null; P.tags = null; P.ckey = null;          // each menu visit reads afresh (a PDS just uploaded shows at once)
   (RUN[v] || renderDash)().catch(e => { console.error(e); toast(e.message, 1); }); } };
