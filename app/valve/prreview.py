@@ -72,10 +72,16 @@ def _num(v):
 
 
 def similar(target: dict, pool: dict, prev_keys: set, exclude: set) -> str:
+    """The best of similar_list (one tag, or '')."""
+    xs = similar_list(target, pool, prev_keys, exclude, 1)
+    return xs[0] if xs else ""
+
+
+def similar_list(target: dict, pool: dict, prev_keys: set, exclude: set, n: int = 5) -> list[str]:
     """The most similar tag of the 최종 Rev. (reference only): same body type, then the same Valve Size (else the nearest),
     Pipe Class, MOV/On-Off, a tag the 이전 Rev. already had, Service Fluid, function, Design Pressure."""
     fn, body, sec = function_of(target.get("tag")), body_of(target.get("valve_type")), target.get("section")
-    size, best = _num(target.get("valve_size")), None
+    size, ranked = _num(target.get("valve_size")), []
     for k, r in pool.items():
         if k in exclude:
             continue
@@ -90,15 +96,35 @@ def similar(target: dict, pool: dict, prev_keys: set, exclude: set) -> str:
             -(function_of(r.get("tag")) == fn),
             abs((_num(r.get("design_pressure")) or 0) - (_num(target.get("design_pressure")) or 0)),
             k)
-        if best is None or score < best[0]:
-            best = (score, r["tag"])
-    return best[1] if best else ""
+        ranked.append((score, r["tag"]))
+    return [t for _, t in sorted(ranked)[:n]]
 
 
-def review(prev: dict, latest: dict | None, final: dict, links: dict | None = None) -> dict:
+def _pick_sim(cands: list[str], conf: dict | None, pool: dict) -> tuple[str, dict | None]:
+    """The engineer's confirmed similar tag when it is still a tag of the 최종 Rev. (else the automatic first candidate)."""
+    if conf and conf.get("sim") and pdsrev.tagkey(conf["sim"]) in pool:
+        t = pool[pdsrev.tagkey(conf["sim"])]["tag"]
+        if t not in cands:
+            cands.insert(0, t)
+        return t, {"by": conf.get("by", ""), "at": conf.get("at", "")}
+    return (cands[0] if cands else ""), None
+
+
+def sim_text(x: dict) -> str:
+    """'유사 Tag: X (참고)' · '유사 Tag: X (사용자 확정 · by date)' — the Excel 검토 의견 of a New / HOLD tag."""
+    if not x.get("sim"):
+        return ""
+    c = x.get("sim_conf")
+    who = " ".join(v for v in ((c or {}).get("by") or "", ((c or {}).get("at") or "")[:10]) if v)
+    return f"유사 Tag: {x['sim']} " + (f"(사용자 확정{' · ' + who if who else ''})" if c else "(참고)")
+
+
+def review(prev: dict, latest: dict | None, final: dict, links: dict | None = None, sims: dict | None = None) -> dict:
     """prev · latest · final = parsed PDS of one document number (latest may be None: two Revs. only).
-    → {"items": [...], "counts": {...}} — one item per tag, the rows 이전 · 최신 · 최종 with the columns that differ from 이전."""
+    → {"items": [...], "counts": {...}} — one item per tag, the rows 이전 · 최신 · 최종 with the columns that differ from 이전.
+    sims = the engineer's confirmed similar tag of a New / HOLD tag ({tag_key: {sim, by, at}} — valve61) — it replaces the automatic pick."""
     R = pdsrev.compare(prev, final, links)
+    sims = sims or {}
     O, fo = pdsrev._rows(prev)
     L, fl = pdsrev._rows(latest) if latest else ({}, {"columns": set()})
     F, ff = pdsrev._rows(final)
@@ -115,7 +141,7 @@ def review(prev: dict, latest: dict | None, final: dict, links: dict | None = No
         x = {"final": fin, "status": st, "tag": it["tag"], "old_tag": it.get("old_tag", "") or (old or {}).get("tag", ""),
              "section": it["section"], "prev": old, "latest": lat, "fin": new,
              "latest_diff": diff(lat), "final_diff": diff(new), "overall": it["overall"], "note": it.get("note", ""),
-             "suspect": it.get("suspect", []), "sim": ""}
+             "suspect": it.get("suspect", []), "sim": "", "sim_cands": [], "sim_conf": None}
         if st == "Delete":
             x["note"] = pdsrev.delete_note(it, final.get("rev", "")) or ("최종 Rev. 에 없음" + (" · 최신 Rev. 에는 있음" if lat else ""))
         if st == RENAMED:
@@ -128,7 +154,8 @@ def review(prev: dict, latest: dict | None, final: dict, links: dict | None = No
             continue
         o = O.get(k)
         target = dict(o) if o else {"tag": t, "section": "MOV" if function_of(t) == "MOV" else "On-Off"}
-        sim = similar(target, F, set(O), {k})
+        cands = similar_list(target, F, set(O), {k})
+        sim, conf = _pick_sim(cands, sims.get(k), F)
         hold = {fk: HOLD for fk, _ in FIELDS if fk in ("valve_size", "line_size", "piping_class")}
         hold.update(tag=t, tag_key=k, section=target["section"], valve_type=(F.get(pdsrev.tagkey(sim)) or {}).get("valve_type") if sim else None)
         prev_item = next((i for i in items if i["status"] == "Delete" and pdsrev.tagkey(i["tag"]) == k), None)
@@ -136,12 +163,14 @@ def review(prev: dict, latest: dict | None, final: dict, links: dict | None = No
             items.remove(prev_item)
         items.append({"final": F_HOLD, "status": "New", "tag": t, "old_tag": o["tag"] if o else "", "section": target["section"],
                       "prev": o, "latest": L.get(k), "fin": hold, "latest_diff": [], "final_diff": [], "overall": "New",
-                      "note": f"최종 Rev. 에 '{t} is missing' 표기 — 값은 공정팀 확인 전까지 HOLD" + (f" · 유사 Tag {sim} (참고)" if sim else ""),
-                      "suspect": [], "sim": sim, "hold": True})
+                      "note": f"최종 Rev. 에 '{t} is missing' 표기 — 값은 공정팀 확인 전까지 HOLD" + (f" · 유사 Tag {sim} " + ("(사용자 확정)" if conf else "(참고)") if sim else ""),
+                      "suspect": [], "sim": sim, "sim_cands": cands, "sim_conf": conf, "hold": True})
         have.add(k)
     for x in items:                                                   # New: the most similar tag for the reviewer's reference
         if x["final"] == F_NEW and x["fin"]:
-            x["sim"] = similar(x["fin"], F, set(O), {pdsrev.tagkey(x["tag"])})
+            k = pdsrev.tagkey(x["tag"])
+            x["sim_cands"] = similar_list(x["fin"], F, set(O), {k})
+            x["sim"], x["sim_conf"] = _pick_sim(x["sim_cands"], sims.get(k), F)
     # numbering (v9): the 이전 Rev.'s items 1..N in its order — a true Delete keeps its place but shows no No. —
     # then the New / HOLD items N+1…
     oorder = {k: i for i, k in enumerate(O)}
@@ -283,7 +312,7 @@ def compare_workbook(docs: list[dict]) -> bytes:
                 cells = {3: status if vals or kind == "사유" else ("(없음)" if kind != "이전" else "(이전 Rev. 에 없음)"),
                          4: (vals or {}).get("tag") or (x["tag"] if kind != "이전" and vals else ""),
                          5: x["old_tag"] if kind == "최종" and x["final"] == F_REN else "",
-                         6: reason if kind == "사유" else (f"유사 Tag: {x['sim']} (참고)" if kind == "최종" and x.get("sim") else ""),
+                         6: reason if kind == "사유" else (sim_text(x) if kind == "최종" else ""),
                          7: d["doc_no"] if kind != "사유" else "", 8: rev, 9: kind}
                 if r == a:
                     cells[1], cells[2] = x["no"], x["final"].replace(" (", "\n(")

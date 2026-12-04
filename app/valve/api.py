@@ -843,7 +843,7 @@ def _rules_fingerprint() -> str:
 
 
 _RULES_FP = _rules_fingerprint()
-VERSION = "valve60"                       # shown in Settings › 정보 and the footer; bump with every package
+VERSION = "valve61"                       # shown in Settings › 정보 and the footer; bump with every package
 
 
 @router.get("/api/valve/version")
@@ -1281,6 +1281,42 @@ def _pds_links(con, pid, doc_no: str) -> dict:
         return {}
 
 
+def _pds_sims(con, pid, doc_no: str) -> dict:
+    """valve61: the engineer's confirmed similar tag of a New / HOLD tag of one PDS number ({tag_key: {sim, by, at}})."""
+    r = store.one(con, "SELECT value FROM project_setting WHERE project_id=? AND key=?", ref_pid(con, pid), f"pds.sim.{doc_no}")
+    try:
+        return json.loads(r["value"]) if r and r.get("value") else {}
+    except ValueError:
+        return {}
+
+
+@router.put("/api/valve/projects/{pid}/pds/sim")
+async def pds_sim_put(pid: int, request: Request):
+    """valve61 (user 2026-12-04: '유사태그 · 사용자의 확정 선택'): 최종 검토 — the engineer confirms the similar tag of a New /
+    HOLD tag (sim = a tag of the 최종 Rev.) · sim empty = back to the automatic pick.  Shown '사용자 확정' on screen and in Excel."""
+    b = await request.json()
+    doc_no, k, sim = str(b.get("doc_no") or ""), schema.norm_tag(str(b.get("tag") or "")), str(b.get("sim") or "").strip()
+    if not doc_no or not k:
+        return _err("doc_no · tag 가 필요합니다")
+    if sim and schema.norm_tag(sim) == k:
+        return _err("같은 Tag 입니다")
+    con = store.connect()
+    try:
+        rp = ref_pid(con, pid)
+        M = _pds_sims(con, pid, doc_no)
+        if sim:
+            M[k] = {"sim": sim, "by": _user(request), "at": store.now()}
+        else:
+            M.pop(k, None)
+        con.execute("INSERT OR REPLACE INTO project_setting(project_id, key, value, by, at) VALUES (?,?,?,?,?)",
+                    (rp, f"pds.sim.{doc_no}", json.dumps(M, ensure_ascii=False), _user(request), store.now()))
+        store.audit(con, rp, None, f"pds.sim.{doc_no}", "pds-sim", None, f"{k} 유사 Tag = {sim or '(자동)'}", _user(request), doc_no)
+        con.commit()
+        return {"doc_no": doc_no, "sims": M}
+    finally:
+        con.close()
+
+
 def _pds_cmp(con, pid, oP: dict, nP: dict) -> dict:
     return pdsrev.compare(oP, nP, _pds_links(con, pid, nP.get("doc_no", "")))
 
@@ -1504,7 +1540,7 @@ def _pr_docs_build(con, pid, doc_no: str = "", sel: str = "") -> list[dict]:
             lat = by.get(p[1]) if p[1] else None
         else:
             lat = next((x for x in xs if x[0]["id"] < fin[0]["id"] and x[0]["id"] > prv[0]["id"]), None)
-        R = prreview.review(prv[1], lat[1] if lat else None, fin[1], _pds_links(con, pid, dn))
+        R = prreview.review(prv[1], lat[1] if lat else None, fin[1], _pds_links(con, pid, dn), _pds_sims(con, pid, dn))
         out.append({"doc_no": dn, "area": _pds_area(con, pid, dn), "title": fin[1].get("title", ""),
                     "revs": _pr_labels(prv, lat, fin),
                     "ids": [x[0]["id"] if x else None for x in (prv, lat, fin)],
@@ -1533,7 +1569,7 @@ def _pr_labels(*xs) -> list[str]:
 def _pr_item(x: dict) -> dict:
     from app.valve import pdsrev as _p
     pick = lambda r: {k: r.get(k) for k, _ in _p.FIELDS} | {"tag": r.get("tag")} if r else None   # noqa: E731
-    return {k: x.get(k) for k in ("no", "final", "status", "tag", "old_tag", "section", "body", "note", "sim", "suspect", "latest_diff", "final_diff", "overall")} | {
+    return {k: x.get(k) for k in ("no", "final", "status", "tag", "old_tag", "section", "body", "note", "sim", "sim_cands", "sim_conf", "suspect", "latest_diff", "final_diff", "overall")} | {
         "prev": pick(x["prev"]), "latest": pick(x["latest"]), "fin": pick(x["fin"]), "hold": bool(x.get("hold"))}
 
 
