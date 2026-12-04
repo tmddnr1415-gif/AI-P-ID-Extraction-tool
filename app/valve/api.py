@@ -645,7 +645,8 @@ def _warm_steps(pid: int):
             ("digest", lambda: _cached("digest", pid, lambda c: _digest_body(c, pid))),
             ("pms-view", lambda: _cached("pms", pid, lambda c: _pms_body(c, pid))),
             ("process-view", lambda: _cached("process", pid, lambda c: _process_body(c, pid))),
-            ("issue-list", lambda: issues_json(pid, 1))]
+            ("issue-list", lambda: issues_json(pid, 1)),
+            ("pds-view", lambda: _pds_warm_views(pid))]          # valve60: last — nothing written after it
 
 
 _WARM_QUEUE: list[tuple[int, str]] = []          # (project, data folder)
@@ -1630,6 +1631,15 @@ def _pds_warm(pid: int):
         if not _process_docs(con, pid):
             return
         _pds_groups(con, pid)
+    finally:
+        con.close()
+
+
+def _pds_warm_views(pid: int):
+    con = store.connect()
+    try:
+        if not _process_docs(con, pid):
+            return
     finally:
         con.close()
     _cached("pds-summary", pid, lambda c: _json(pds_summary(pid)))
