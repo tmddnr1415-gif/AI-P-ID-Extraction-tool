@@ -141,6 +141,10 @@ def test_review_api_and_downloads(tmp_path, monkeypatch):
     two = c.get(f"/api/valve/projects/{pid}/pds/review", params={"sel": f'{{"{DN}": [{d["ids"][0]}, 0, {d["ids"][2]}]}}'}).json()
     assert two["documents"][0]["revs"][1] == "" and two["documents"][0]["items"][0]["latest"] is None
     # valve60: the answer is reused until a write — the same ETag (304), and a new one after a Tag 변경 link
+    for _ in range(400):                                       # the background warm-up writes while it runs
+        if not api._WARMING and not api._WARM_QUEUE:
+            break
+        time.sleep(0.05)
     r1 = c.get(f"/api/valve/projects/{pid}/pds/review")
     et = r1.headers["etag"]
     assert c.get(f"/api/valve/projects/{pid}/pds/review", headers={"if-none-match": et}).status_code == 304
