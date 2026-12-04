@@ -634,6 +634,7 @@ def _warm_steps(pid: int):
     con = store.connect()
     return [("issues", lambda: project_issues(con, pid)), ("pms", lambda: _project_pms(con, pid)),
             ("process", lambda: _project_process(con, pid)),
+            ("pds", lambda: _pds_warm(pid)),                     # valve60: every PDS Rev. read once, before the long steps
             ("summary", lambda: _cached("summary", pid, lambda c: _summary(pid))),             # valve29: the first click
             ("grid", lambda: _cached("grid", pid, lambda c: _json(_grid(c, pid)))),           # after a restart is ready too
             ("requirements", lambda: _cached("requirements", pid, lambda c: _json(_req_rows(c, pid)))),
@@ -644,8 +645,7 @@ def _warm_steps(pid: int):
             ("digest", lambda: _cached("digest", pid, lambda c: _digest_body(c, pid))),
             ("pms-view", lambda: _cached("pms", pid, lambda c: _pms_body(c, pid))),
             ("process-view", lambda: _cached("process", pid, lambda c: _process_body(c, pid))),
-            ("issue-list", lambda: issues_json(pid, 1)),
-            ("pds", lambda: _pds_warm(pid))]                                                   # valve60: every PDS Rev. read once
+            ("issue-list", lambda: issues_json(pid, 1))]
 
 
 _WARM_QUEUE: list[tuple[int, str]] = []          # (project, data folder)
@@ -1232,6 +1232,7 @@ def _pds_pairs(con, pid, only: int | None = None) -> list[tuple]:
     return sorted(out, key=lambda t: t[3].get("doc_no", ""))
 
 
+_PDS_LOCK = threading.Lock()
 _PDS_PROG: dict[int, dict] = {}            # valve60: {pid: {done, total}} while PDS PDFs are being (re)read — 'PDS 읽는 중 n/N'
 
 
@@ -1239,17 +1240,20 @@ def _pds_groups(con, pid) -> dict:
     """valve46: {doc_no: [(row, parsed), …newest first]} — every PDS upload of the family by its document number."""
     groups: dict = {}
     docs = _process_docs(con, pid)
-    todo = [d for d in docs if d["id"] not in _PROC_CACHE]
-    if todo:
-        _PDS_PROG[pid] = {"done": 0, "total": len(todo)}
+    if any(d["id"] not in _PROC_CACHE for d in docs):
+        with _PDS_LOCK:                                  # the warm-up and a first click read each PDF once, not twice
+            todo = [d for d in docs if d["id"] not in _PROC_CACHE]
+            _PDS_PROG[pid] = {"done": 0, "total": len(todo)}
+            try:
+                for d in todo:
+                    _proc_parsed(d)
+                    _PDS_PROG[pid]["done"] += 1
+            finally:
+                _PDS_PROG.pop(pid, None)
     for d in docs:
         P = _proc_parsed(d)
-        if todo and pid in _PDS_PROG and any(t is d for t in todo):
-            _PDS_PROG[pid]["done"] += 1
         if P:
             groups.setdefault(P.get("doc_no") or f"(문서 번호 없음 #{d['id']})", []).append((d, P))
-    if todo:
-        _PDS_PROG.pop(pid, None)
     return groups
 
 
