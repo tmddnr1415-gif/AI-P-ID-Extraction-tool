@@ -1,13 +1,13 @@
 {
- "head": "5759be2f",
+ "head": "1b344eb9",
  "ok": true,
  "dirty": false,
  "dirty_files": [],
- "at": "2026-12-05T08:00:29",
+ "at": "2026-12-05T09:28:16",
  "strict": false,
  "steps": {
   "pytest": {
-   "summary": "2129 passed, 32 skipped, 22 deselected, 32 warnings in 117.55s (0:01:57)",
+   "summary": "2129 passed, 32 skipped, 22 deselected, 32 warnings in 142.66s (0:02:22)",
    "skipped": [
     "tests/test_ui_edits.py:42: playwright not installed",
     "tests/test_candidate_intake.py:21: 후보 워크북이 없는 기계",
@@ -35,7 +35,7 @@
    "failed": [],
    "ok": true,
    "code": 0,
-   "seconds": 119
+   "seconds": 144
   },
   "node": {
    "ok": true,
