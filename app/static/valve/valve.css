@@ -1177,3 +1177,38 @@ table.xgt th .xgf.on { background: #2f5597; color: #fff; border-color: #2f5597; 
 .prsel td.prrev { min-width: 140px; } .prsel td.prrev select { width: 100%; min-width: 130px; max-width: 240px; text-overflow: ellipsis; }
 .prsel thead th { white-space: nowrap; vertical-align: bottom; }
 .prsel td.mono { white-space: nowrap; }
+
+/* valve65 — every grid column filters · sorts (▾ · right-button menu) · undo toast · PDS 현황 cards */
+table.xgt th .xgsort { color: #2f5597; font-size: 9px; margin-left: 3px; }
+.xgcnt { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; color: #2f5597; font-weight: 700; white-space: nowrap; }
+.xgcnt .xgclr { font-size: 11px; padding: 0 6px; height: 18px; border: 1px solid #2f5597; background: #eef3fb; color: #2f5597; border-radius: 9px; cursor: pointer; }
+.xgfbox .xgfs { display: flex; gap: 4px; margin-bottom: 6px; } .xgfbox .xgfs button { flex: 1; font-size: 11.5px; padding: 3px 4px; cursor: pointer; background: #f6f6f6; border: 1px solid #ccc; border-radius: 3px; }
+.xgfbox .xgfs button:hover { background: #e8eef8; }
+.xgmenu { position: fixed; z-index: 61; min-width: 190px; background: #fff; border: 1px solid #b7b7b7; border-radius: 4px; box-shadow: 0 6px 22px rgba(0,0,0,.2); padding: 4px 0; font-size: 12.5px; color: #222; }
+.xgmenu .xgmh { padding: 3px 12px 4px; font-weight: 700; color: #2f5597; border-bottom: 1px solid #eee; margin-bottom: 3px; }
+.xgmenu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 5px 14px; cursor: pointer; font: inherit; color: inherit; white-space: nowrap; }
+.xgmenu button:hover { background: #e8eef8; } .xgmenu hr { border: 0; border-top: 1px solid #eee; margin: 3px 0; }
+.pdel { background: #fff; color: #a4262c; border: 1px solid #e3b4b6; border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.pdel:hover { background: #fdecec; border-color: #a4262c; }
+[data-undo] { white-space: nowrap; }
+.prdel { white-space: nowrap; } .prdel .pdel { margin-right: 4px; }
+.pd2 { padding: 14px 16px; border-left: 4px solid #2f5597; }
+.pd2 .pdh { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pd2 .pdh .sp { flex: 1; }
+.pd2 .pdno { font-size: 17px; font-weight: 700; color: #1f3864; letter-spacing: .2px; }
+.pd2 .pdtitle { color: #555; font-size: 12.5px; margin: 3px 0 2px; }
+.pd2 .pdtl { display: inline-flex; align-items: center; gap: 4px; } .pd2 .pdtl i { color: #9aa5b5; font-style: normal; font-size: 11px; }
+.pdrev { display: inline-block; background: #eef1f5; color: #44546a; border-radius: 10px; padding: 1px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pdrev.on { background: #e2efda; color: #375623; box-shadow: inset 0 0 0 1px #a9d08e; }
+.pd2 .pdbig { text-align: center; line-height: 1; padding: 0 8px; } .pd2 .pdbig b { font-size: 20px; color: #1f3864; } .pd2 .pdbig small { display: block; font-size: 10.5px; color: #777; margin-top: 2px; }
+.pd2 .pline { margin: 8px 0; padding: 6px 10px; background: #f6f8fb; border-radius: 6px; } .pd2 .pdlab { font-weight: 700; margin-right: 8px; }
+.pd2 .pdwarn { margin: 0 0 8px; padding: 6px 10px; background: #fff4ce; border: 1px solid #f1d27a; border-radius: 6px; font-size: 12.5px; color: #6b4e00; }
+.pd2 table.pdt td { vertical-align: middle; } .pd2 tr.pduse td { background: #f7fbf4; }
+.pd2 .pdfile { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd2 .pdsec { display: inline-block; margin-right: 8px; color: #555; font-size: 12px; white-space: nowrap; } .pd2 .pdsec b { color: #222; }
+.pd2 .pdact { white-space: nowrap; text-align: right; } .pd2 .pdact > * { margin-left: 6px; vertical-align: middle; }
+.pd2 .pdview { font-size: 12px; color: #2f5597; text-decoration: none; border: 1px solid #c9d5ea; border-radius: 6px; padding: 2px 8px; background: #fff; }
+.pdlg { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.28); display: flex; align-items: center; justify-content: center; }
+.pdlg .pdlgin { background: #fff; border-radius: 10px; padding: 16px 18px; min-width: 380px; max-width: 640px; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+.pdlg h3 { margin: 0 0 4px; } .pdlg label { display: block; padding: 6px 2px; cursor: pointer; border-bottom: 1px solid #f0f0f0; }
+.pdlg .pdlgb { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

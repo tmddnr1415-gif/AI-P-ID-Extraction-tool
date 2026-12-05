@@ -1,6 +1,6 @@
 # 인수인계 — "VALVE Datasheet 검토" 세션 (상한 15KB · 목표 12KB 아래 · 덧붙이지 말고 고쳐 쓴다)
 
-## 지금 상태 (2026-12-05 · valve64)
+## 지금 상태 (2026-12-05 · valve65)
 
 - 브랜치 `ccr-efbe7e75-n915ze`. 무엇: P&ID 서버(8000) `/valve/` — 대시보드 **Datasheet** 메뉴의 Valve(Ball · Globe · Butterfly · PSV) ·
   Instrument 14종 · 현황판 · Instrument/IO List · 공통 자료.
@@ -53,9 +53,6 @@
   API `GET /projects/{pid}/pds/summary|tags|compare?doc_no=&old=&new=` · Excel 에 `doc_no/old/new` 선택. 대시보드 실행 프로젝트 › CO2 PJT › **PDS 분석**
   (route `pdsv`, 권한 runpjt). 공통 자료 화면에 'PDS 분석 열기 →'.
   valve47~49: Rev. 비교 · Tag 목록 = 엑셀 모양 · 노랑 = 최신의 바뀐 칸 · 변경 Summary(`pds/change_summary`) · Tag 변경 사용자 지정(`PUT /pds/links`). 자세히 other_log.
-  valve50: PDS 표는 모두 `app/static/valve/xgrid.js`(보이는 줄·열만 그리는 가벼운 시트 · 엑셀식 키 · Ctrl+C · 열 고정, 자세히 other_log).
-  valve55: 변경 의심 "X" — New·Delete 중 Location 비슷 · Line Size 같음, 서로 가장 맞는 짝만 표시(상태 그대로, ✓확정/✕아님). 자세히 other_log.
-  valve58: PDS 선택 막대(모든 PDS 화면, `P.docs`) · 표지 제목 `pdsrev.title_of` · Rev. 비교 여러 PDS 한 표.
   valve59: **최종 검토 (PR Review)** 메뉴 `#prv` (`app/valve/prreview.py`) — 같은 PDS 번호의 이전(비교 기준) · 최신 · 최종 Rev. 을 Tag 마다
   이전/최신/최종(/사유) 행 · 최종 Status = New · Delete(No. 없음) · Changed · Changed (Tag 변경) · No Change · New (HOLD).
   HOLD = 최종 Rev. 본문·주석상자의 '<Tag> is missing' (process `READER_V 5` · `missing`) — 값 HOLD, 유사 Tag 는 참고만.
@@ -70,6 +67,8 @@
   다른 PC 5초 ETag) · ⇩ Excel 실시간 연결(`pds/review.iqy` → `review.html`, Excel 새로 고침). Compare Excel 끝에 필터용 열 2개.
   valve63: 셀 색 · 🖌 서식 복사(xgrid `opt.marks`, 최종 검토 · Rev. 비교) → `PUT /pds/marks {scope,set}`(설정 `pds.marks.{scope}`, 키 '문서|Tag|Row|열', WRITES 안 올림 → 답 캐시 유지, 창마다 v 로 갱신). 최종 검토 색은 Compare Excel 같은 칸에.
   valve64: Rev. 비교 색 → pds_revcompare.xlsx 같은 칸. **PDS Rev. 은 파일 안 값이 먼저**(`pdsrev.ident`: TITLE NO. = 표제란 → 바닥글, REV. = 바닥글 → 표제란,
+  valve65: xgrid 가 모든 열 필터·정렬(▾ · 오른쪽 버튼 메뉴 · `row.g` 묶음, `opt.filter` 없앰) · pds.js `P.undo`(Ctrl+Z: 확정·아님·유사 Tag·색·삭제) ·
+    삭제는 기존 `DELETE /documents/{id}`(휴지통)·`PUT /pds/set` 을 PDS 현황·Rev. 비교·최종 검토에 연결 · PDS 현황 카드(`.pd2`). API 변경 없음.
   ADVANCE COPY 글/주석, 파일 이름은 없을 때만 · 바닥글 없는 Advance 는 이름 Rev.) — `_proc_parsed` 가 모든 화면의 rev 를 덮음(`_IDENT` 캐시).
   `pair_check` (err: 같은 파일 · Rev. 거꾸로(swap) · 같은 Rev. · 중간 순서 / warn: 번호 다름 · 이름↔안 다름) → `/pds/check` · `/pds/ident` · PUT /pds/set 409.
   검토 준비 화면: 줄 끌어 옮기기 · 매칭 칸에 놓기 · ⇄ 바꾸기 · 경고 '확인함' · 진행 막대 · 줄↔파일 강조 · PDF 보기.

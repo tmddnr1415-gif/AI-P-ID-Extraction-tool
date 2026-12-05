@@ -340,8 +340,24 @@ def test_review_page_is_wired():
     assert "'prv'" in js and "pds_review.xlsx" in js and 'data-prxl="qty"' in js
     assert "['pin', '⇪', '비교 검토 준비']" in js and "pds/peek" in js and "data-drop" in js and "sel=set" in js and "review.iqy" in js and "data-pop" in js
     x = Path("app/static/valve/xgrid.js").read_text(encoding="utf-8")
-    assert "openFilter" in x and "opt.filter" in x
+    assert "openFilter" in x and "valuesOf" in x          # valve65: the grid's own filter
     assert "data-dropprev" in js and "data-swap" in js and "pds/check" in js and "data-ack" in js and "pchkrow" in js   # valve64
     assert "xgpaint" in x and "opt.marks" in x and "marksOf('prv')" in js and "marksOf('cmp')" in js      # valve63
     assert "pds/${path}" in js and "select.xsimsel" in js and "data-simok" in js and "onAction }" in js   # valve61
     assert "'prv'" in Path("app/static/valve/valve.js").read_text(encoding="utf-8")
+
+
+def test_valve65_undo_filter_sort_delete_wiring():
+    """valve65 (user 2026-12-05): Ctrl+Z after 확정 · 아님, a filter · sort on every grid column with a right-button menu,
+    deleting a comparison (pair) and an input PDS, and the PDS 현황 cards."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "app" / "static" / "valve"
+    xg = (root / "xgrid.js").read_text(encoding="utf-8")
+    js = (root / "pds.js").read_text(encoding="utf-8")
+    for w in ("contextmenu", "xgmenu", "오름차순", "내림차순", "만 보기", "groupsOf", "valuesOf", "xgclr"):
+        assert w in xg, w
+    assert "opt.filter" not in xg.split("function XGrid")[1]          # the filter is the grid's own now, for every column
+    for w in ("undoPush", "undoLast", "e.key !== 'z'", "dismiss: false", "data-delpair", "data-delpds", "data-deldoc",
+              "data-delall", "data-delrev", "/restore", "pd2"):
+        assert w in js, w
+    assert "passF" not in js and "P.cf" not in js

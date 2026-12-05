@@ -66,6 +66,56 @@ function loading(el, title) {
 }
 
 /* ── PDS 현황 ─────────────────────────────────────────────────────────── */
+/* valve65 (user 2026-12-05: '확정, 아님 누르고 나서 Ctrl+Z 누르면 돌아가도록' · '삭제할 수 있도록'): every confirm · dismiss · colour ·
+   delete on the PDS screens leaves its opposite here; Ctrl+Z (or ↶) runs the last one */
+P.undo = [];
+const undoPush = (msg, run) => { P.undo.push({ msg, run }); if (P.undo.length > 40) P.undo.shift(); };
+async function undoLast() {
+  const u = P.undo.pop();
+  if (!u) { toast('되돌릴 것이 없습니다'); return; }
+  try { await u.run(); P.sumC = null; toast(`↶ 되돌렸습니다 — ${u.msg}`); await RUN[S.view]?.(true); } catch (e) { toast(e.message, 1); }
+}
+addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || (e.key !== 'z' && e.key !== 'Z') || !RUN[S.view]) return;
+  if (e.target.matches?.('input:not([readonly]), textarea, [contenteditable=""], [contenteditable="true"]')) return;   // typing: the box's own undo
+  if (!P.undo.length) return;
+  e.preventDefault(); undoLast();
+});
+const undoBtn = () => `<button data-undo title="방금 한 확정 · 아님 · 색 · 삭제를 되돌립니다 (Ctrl+Z)">↶ 되돌리기</button>`;
+const bindUndo = el => $$('[data-undo]', el).forEach(b => b.onclick = undoLast);
+const UZ = ' · Ctrl+Z 되돌리기';
+// a PDS file out of the project: its rows go to the trash (PDS 올리기 › 지운 문서) — pairs of the 검토 세트 that used it go too
+async function delDocs(list, again) {
+  const names = list.map(d => `· ${d.name}`).join('\n');
+  if (!confirm(`PDS ${list.length}개를 지울까요?\n\n${names}\n\n이 PDS 의 Tag 가 검토 · 비교에서 빠집니다.\n바로 Ctrl+Z 로 되돌릴 수 있고, 나중에는 PDS 올리기 › 지운 문서에서 되살립니다.`)) return;
+  const trash = []; let set0 = null;
+  try {
+    const set = await api('GET', `/projects/${S.pid}/pds/set`).catch(() => ({ pairs: [] })), ids = new Set(list.map(d => d.id));
+    for (const d of list) trash.push((await api('DELETE', `/documents/${d.id}`)).trash);
+    const left = (set.pairs || []).filter(p => !p.some(v => ids.has(v)));
+    if (left.length !== (set.pairs || []).length) { set0 = set.pairs; await api('PUT', `/projects/${S.pid}/pds/set`, { pairs: left, force: true }); }
+  } catch (e) { toast(e.message, 1); }
+  if (trash.length) {
+    undoPush(`PDS ${trash.length}개 삭제`, async () => {
+      for (const t of trash) await api('POST', `/projects/${S.pid}/trash/${encodeURIComponent(t)}/restore`);
+      if (set0) await api('PUT', `/projects/${S.pid}/pds/set`, { pairs: set0, force: true }); });
+    toast(`PDS ${trash.length}개를 지웠습니다 (휴지통에 보관)${UZ}`);
+  }
+  P.sumC = null; P.sel = P.sel || {}; again();
+}
+
+// which of a comparison's files to delete: a small box of check marks (nothing chosen = nothing deleted)
+function pickDel(fs, again) {
+  const box = document.createElement('div'); box.className = 'pdlg';
+  box.innerHTML = `<div class="pdlgin"><h3>지울 PDS 고르기</h3><div class="soft">고른 파일만 지웁니다 — 휴지통에 보관되고 Ctrl+Z 로 바로 되돌립니다</div>
+    ${fs.map(f => `<label><input type="checkbox" value="${f.id}"> ${esc(f.name)}</label>`).join('')}
+    <div class="pdlgb"><button data-x>취소</button><button class="pri" data-go>🗑 고른 파일 삭제</button></div></div>`;
+  document.body.append(box);
+  const close = () => box.remove();
+  box.onclick = e => { if (e.target === box || e.target.closest('[data-x]')) close(); };
+  $('[data-go]', box).onclick = () => { const ids = $$('input:checked', box).map(i => +i.value); close(); if (ids.length) delDocs(fs.filter(f => ids.includes(f.id)), again); else toast('고른 파일이 없습니다'); };
+}
+
 async function renderDash() {
   const el = $('#v-pdash');
   const done = loading(el, 'PDS 현황');
@@ -75,22 +125,34 @@ async function renderDash() {
   const T = s.totals;
   const kpi = (l, n, sub) => `<div class="pk"><div class="pkl">${l}</div><div class="pkn">${n}</div>${sub ? `<div class="soft">${sub}</div>` : ''}</div>`;
   el.innerHTML = `<div class="vh"><h2>PDS 현황</h2><span class="soft">문서 번호마다 가장 새로 올린 Rev. 을 모든 Valve · Instrument 검토가 씁니다 · 같은 번호의 수정 PDS 를 올리면 앞 Rev. 과 비교합니다</span>
-      <span class="sp"></span>${T.revised ? xlBtns('') : ''}</div>
+      <span class="sp"></span>${undoBtn()}${T.revised ? xlBtns('') : ''}</div>
     ${docBar(s0.documents)}
     <div class="pkpis">${kpi('PDS 문서', T.documents, '문서 번호 기준')}${kpi('올린 파일', T.uploads, 'Rev. 포함')}${kpi('Tag (최신 Rev.)', T.tags, '검토에 쓰는 Tag')}${kpi('수정본 있는 문서', T.revised, 'Rev. 비교 가능')}</div>
-    ${s.documents.length ? s.documents.map(d => { const L = d.revs[0];
-      return `<div class="card pdoc"><h3>${esc(d.doc_no)} ${d.title ? `<span class="ptitle">${esc(d.title)}</span>` : ''} ${d.area ? `<span class="parea">${esc(d.area)}</span>` : ''} <span class="soft" style="font-weight:400">최신 Rev.${esc(L.rev || '?')} · Tag ${L.tags}</span>
-        <span class="sp"></span>${d.compare ? `<button data-cmp="${esc(d.doc_no)}">⇆ Rev. 비교 보기</button>${xlBtns(d.doc_no)}` : '<span class="soft">Rev. 하나 — 수정 PDS 를 올리면 비교</span>'}</h3>
-        ${d.compare ? `<div class="pline">Rev.${esc(d.revs[1].rev || '?')} → Rev.${esc(L.rev || '?')} : ${counts(d.compare.counts)}</div>` : ''}
-        <table class="t"><thead><tr><th>Rev.</th><th>파일</th><th>올린 날 · 사람</th><th>Tag</th><th>On-Off</th><th>MOV</th><th>Control Valve · PSV</th><th>표</th><th></th></tr></thead><tbody>
-        ${d.revs.map((r, i) => `<tr><td><b>Rev.${esc(r.rev || '?')}</b></td><td>${esc(r.filename)}</td><td class="mono">${esc(day(r.uploaded_at))} · ${esc(r.uploaded_by)}</td><td>${r.tags}</td>
-          <td>${r.sections['On-Off'] || ''}</td><td>${r.sections.MOV || ''}</td><td>${r.sections['Control Valve · PSV'] || ''}</td><td>${r.tables}</td>
-          <td>${i === 0 ? '<span class="puse">검토에 사용</span>' : `<button data-cmp="${esc(d.doc_no)}" data-o="${r.id}" data-n="${L.id}" title="이 Rev. 과 최신 Rev. 비교">⇆ 최신과 비교</button>`}</td></tr>`).join('')}
+    ${s.documents.length ? s.documents.map(d => { const L = d.revs[0], tl = [...d.revs].reverse();
+      const dup = d.revs.filter((r, i) => d.revs.findIndex(x => (x.rev || '') === (r.rev || '') && x.tags === r.tags) !== i);
+      const secs = r => ['On-Off', 'MOV', 'Control Valve · PSV'].filter(k => r.sections[k]).map(k => `<span class="pdsec">${k === 'Control Valve · PSV' ? 'CV · PSV' : k} <b>${r.sections[k]}</b></span>`).join('');
+      return `<div class="card pdoc pd2"><div class="pdh"><div class="pdno">${esc(d.doc_no)}</div>${d.area ? `<span class="parea">${esc(d.area)}</span>` : ''}
+          <div class="pdtl" title="올린 순서 (왼쪽 = 먼저) · 초록 = 모든 검토가 쓰는 Rev.">${tl.map((r, i) => `<span class="pdrev${i === tl.length - 1 ? ' on' : ''}">Rev.${esc(r.rev || '?')}</span>`).join('<i>→</i>')}</div>
+          <span class="sp"></span><div class="pdbig"><b>${L.tags}</b><small>Tag</small></div>
+          ${d.compare ? `<button class="pri" data-cmp="${esc(d.doc_no)}">⇆ Rev. 비교 보기</button>${xlBtns(d.doc_no)}` : ''}
+          <button class="pdel" data-delall="${esc(d.doc_no)}" title="이 문서 번호의 PDS 파일을 모두 지웁니다 (휴지통 · Ctrl+Z)">🗑 문서 삭제</button></div>
+        ${d.title ? `<div class="pdtitle">${esc(d.title)}</div>` : ''}
+        ${d.compare ? `<div class="pline"><span class="pdlab">Rev.${esc(d.revs[1].rev || '?')} → Rev.${esc(L.rev || '?')}</span> ${counts(d.compare.counts)}</div>` : '<div class="pline soft">Rev. 하나 — 수정 PDS 를 올리면 앞 Rev. 과 비교합니다</div>'}
+        ${dup.length ? `<div class="pdwarn">⚠ 같은 Rev.${esc(dup[0].rev || '?')} · 같은 Tag 수의 파일이 ${dup.length + 1}개 있습니다 — 같은 파일을 두 번 올렸다면 아래에서 하나를 🗑 지우세요</div>` : ''}
+        <table class="t pdt"><thead><tr><th>Rev.</th><th>파일</th><th>올린 날 · 사람</th><th>Tag</th><th>구분별 Tag</th><th>표</th><th></th></tr></thead><tbody>
+        ${d.revs.map((r, i) => `<tr class="${i === 0 ? 'pduse' : ''}"><td><span class="pdrev${i === 0 ? ' on' : ''}">Rev.${esc(r.rev || '?')}</span></td><td class="pdfile" title="${esc(r.filename)}">${esc(r.filename)}</td><td class="mono">${esc(day(r.uploaded_at))} · ${esc(r.uploaded_by)}</td><td><b>${r.tags}</b></td>
+          <td>${secs(r)}</td><td>${r.tables}</td>
+          <td class="pdact">${i === 0 ? '<span class="puse">✔ 검토에 사용</span>' : `<button data-cmp="${esc(d.doc_no)}" data-o="${r.id}" data-n="${L.id}" title="이 Rev. 과 최신 Rev. 비교">⇆ 최신과 비교</button>`}
+            <a class="pdview" href="/api/valve/documents/${r.id}/file" target="_blank" title="올린 PDF 열기">PDF</a>
+            <button class="pdel" data-deldoc="${r.id}" data-name="${esc(`Rev.${r.rev || '?'} · ${r.filename}`)}" title="이 파일을 지웁니다 (휴지통 · Ctrl+Z)">🗑</button></td></tr>`).join('')}
         </tbody></table></div>`; }).join('')
       : `<div class="card"><div class="empty">아직 올린 PDS 가 없습니다 — 왼쪽 <b>PDS 올리기</b> 에서 PDF 를 넣으세요 (공통 자료와 같은 곳에 보관됩니다).</div></div>`}`;
   bindDocBar(el, renderDash);
   $$('[data-cmp]', el).forEach(b => b.onclick = () => goCmp(b.dataset.cmp, +b.dataset.o || null, +b.dataset.n || null));
-  bindXl(el);
+  $$('[data-deldoc]', el).forEach(b => b.onclick = () => delDocs([{ id: +b.dataset.deldoc, name: b.dataset.name }], renderDash));
+  $$('[data-delall]', el).forEach(b => b.onclick = () => { const d = s0.documents.find(x => x.doc_no === b.dataset.delall);
+    if (d) delDocs(d.revs.map(r => ({ id: r.id, name: `${d.doc_no} Rev.${r.rev || '?'} · ${r.filename}` })), renderDash); });
+  bindXl(el); bindUndo(el);
 }
 
 /* ── the grids (valve50: xgrid.js — every cell lives, only the rows on screen are drawn) ────────────────────────── */
@@ -104,10 +166,12 @@ const loadMarks = scope => api('GET', `/projects/${S.pid}/pds/marks?scope=${scop
 const marksOf = scope => ({
   get(row, col) { return row && row.mk ? (P.mk[scope]?.m || {})[`${row.mk}|${col.label}`] || null : null; },
   async set(xs) {
-    const M = P.mk[scope] ||= { v: 0, m: {} }, body = {};
-    xs.forEach(({ row, col, s }) => { if (!row?.mk) return; const k = `${row.mk}|${col.label}`; body[k] = s; if (s) M.m[k] = s; else delete M.m[k]; });
+    const M = P.mk[scope] ||= { v: 0, m: {} }, body = {}, was = {};
+    xs.forEach(({ row, col, s }) => { if (!row?.mk) return; const k = `${row.mk}|${col.label}`; was[k] = M.m[k] || null; body[k] = s; if (s) M.m[k] = s; else delete M.m[k]; });
     if (!Object.keys(body).length) { toast('이 줄에는 색을 칠할 수 없습니다', 1); return; }
-    try { const j = await api('PUT', `/projects/${S.pid}/pds/marks`, { scope, set: body }); M.v = j.v; } catch (e) { toast(e.message, 1); }
+    try { const j = await api('PUT', `/projects/${S.pid}/pds/marks`, { scope, set: body }); M.v = j.v;
+      undoPush(`셀 색 ${Object.keys(body).length}칸`, async () => { const r = await api('PUT', `/projects/${S.pid}/pds/marks`, { scope, set: was }); M.v = r.v;
+        Object.entries(was).forEach(([k, v]) => { if (v) M.m[k] = v; else delete M.m[k]; }); }); } catch (e) { toast(e.message, 1); }
   } });
 function grid(id, host, opt) { grids[id]?.destroy(); grids[id] = window.XGrid(host, { key: 'pds.' + id, ...opt }); return grids[id]; }   // key: the viewer's freeze is remembered
 const lvC = l => l ? 'xl-' + l : '';
@@ -165,10 +229,10 @@ async function renderCmp(keep) {                          // keep = after a link
   const lab = Object.fromEntries(C.fields.map(f => [f.key, f.label])), keys = C.fields.map(f => f.key);
   const cnt = s => C.items.filter(i => i.status === s).length, cl = l => C.items.filter(i => i.overall === l).length;
   const revOpt = (sel, cond) => D.revs.filter(cond).map(r => `<option value="${r.id}" ${r.id === sel.id ? 'selected' : ''}>Rev.${esc(r.rev || '?')} · ${esc(r.filename)}</option>`).join('');
-  el.innerHTML = `<div class="vh"><h2>Rev. 비교</h2><span class="soft">같은 Tag 번호끼리만 비교 · New 줄에서 '이전 Tag 지정' → Tag 변경 · 셀을 누르고 화살표 · Shift · Ctrl+C 로 엑셀처럼</span><span class="sp"></span>${one ? xlBtns(C.doc_no, old.id, nw.id) : xlBtns('')}</div>
+  el.innerHTML = `<div class="vh"><h2>Rev. 비교</h2><span class="soft">같은 Tag 번호끼리만 비교 · New 줄에서 '이전 Tag 지정' → Tag 변경 · 셀을 누르고 화살표 · Shift · Ctrl+C 로 엑셀처럼</span><span class="sp"></span>${undoBtn()}${one ? xlBtns(C.doc_no, old.id, nw.id) : xlBtns('')}</div>
     ${docBar(sum.documents, true)}
-    <div class="ptools">${one ? `<label>이전 <select data-c="old">${revOpt(old, r => r.id < nw.id)}</select></label>
-      <label>최신 <select data-c="new">${revOpt(nw, r => r.id > D.revs[D.revs.length - 1].id)}</select></label>` : `<span class="soft">PDS ${pick.length}개 — 각 PDS 의 최신 Rev. vs 바로 앞 Rev. (Rev. 을 고르려면 PDS 하나만 선택)</span>`}
+    <div class="ptools">${one ? `<label>이전 <select data-c="old">${revOpt(old, r => r.id < nw.id)}</select></label><button class="pdel" data-delrev="${old.id}" data-name="${esc(`${C.doc_no} Rev.${old.rev || '?'} (이전) · ${old.filename || ''}`)}" title="이 이전 Rev. 파일을 지웁니다 — 이 비교 결과도 없어집니다 (휴지통 · Ctrl+Z)">🗑</button>
+      <label>최신 <select data-c="new">${revOpt(nw, r => r.id > D.revs[D.revs.length - 1].id)}</select></label><button class="pdel" data-delrev="${nw.id}" data-name="${esc(`${C.doc_no} Rev.${nw.rev || '?'} (최신) · ${nw.filename || ''}`)}" title="이 최신 Rev. 파일을 지웁니다 — 이 비교 결과도 없어집니다 (휴지통 · Ctrl+Z)">🗑</button>` : `<span class="soft">PDS ${pick.length}개 — 각 PDS 의 최신 Rev. vs 바로 앞 Rev. (Rev. 을 고르려면 PDS 하나만 선택)</span>`}
       ${C.area ? `<span class="parea">${esc(C.area)}</span>` : ''}<span class="soft">Tag ${C.counts.old_tags} → ${C.counts.new_tags}</span>
       ${C.excluded_columns.length ? `<span class="soft" title="한쪽 Rev. 에만 있는 열 — 비교하지 않고 값만 표시">비교 제외 열: ${esc(C.excluded_columns.join(', '))}</span>` : ''}</div>
     <div class="rchips"><button data-st="">전체<b>${C.items.length}</b></button>${['Changed', 'Tag 변경', 'No Change', 'New', 'Delete'].map(s => `<button data-st="${s}">${stp(s)}<b>${cnt(s)}</b></button>`).join('')}
@@ -226,7 +290,7 @@ async function renderCmp(keep) {                          // keep = after a link
         });
         cells.push({ v: j ? '' : (['New', 'Delete'].includes(i.overall) ? i.overall : i.overall || ''), c: (j ? 'xm ' : '') + (j ? '' : lvC(i.overall)) });
         cells.push({ v: j ? '' : i.note || '', c: 'xnote' + m, t: i.note || '' });
-        rows.push({ cls: j ? (sv ? 'xsusrow' : '') : 'xt', cells, mk: `${i._doc || C.doc_no}|${i.tag}|${sv ? '의심 ' + sv.tag : rowLab}` });
+        rows.push({ cls: j ? (sv ? 'xsusrow' : '') : 'xt', cells, g: `${i._doc || C.doc_no}|${i.status}|${i.tag}`, mk: `${i._doc || C.doc_no}|${i.tag}|${sv ? '의심 ' + sv.tag : rowLab}` });
       });
     });
     $('[data-cnt]', el).textContent = `Tag ${items.length}개 · ${rows.length}줄`;
@@ -237,12 +301,16 @@ async function renderCmp(keep) {                          // keep = after a link
     return { cols, rows };
   };
   const setLink = async (nt, ot) => {
-    try { await api('PUT', `/projects/${S.pid}/pds/links`, { doc_no: docOf(nt), new_tag: nt, old_tag: ot });
-      toast(ot ? `${nt} ← 이전 ${ot} : Tag 변경으로 비교합니다 (Summary · Excel 반영)` : `${nt} Tag 변경 지정 해제`); renderCmp(true); }
+    const doc = docOf(nt), was = C.items.find(i => i.tag === nt && i.status === 'Tag 변경' && (i._doc || C.doc_no) === doc)?.old_tag || '';
+    try { await api('PUT', `/projects/${S.pid}/pds/links`, { doc_no: doc, new_tag: nt, old_tag: ot });
+      undoPush(ot ? `${nt} ← ${ot} Tag 변경 확정` : `${nt} Tag 변경 해제`, () => api('PUT', `/projects/${S.pid}/pds/links`, { doc_no: doc, new_tag: nt, old_tag: was }));
+      toast((ot ? `${nt} ← 이전 ${ot} : Tag 변경으로 비교합니다 (Summary · Excel 반영)` : `${nt} Tag 변경 지정 해제`) + UZ); renderCmp(true); }
     catch (e) { toast(e.message, 1); } };
   const notThis = async (nt, ot) => {
-    try { await api('PUT', `/projects/${S.pid}/pds/links`, { doc_no: docOf(nt), new_tag: nt, old_tag: ot, dismiss: true });
-      toast(`${nt} ↔ ${ot} : 변경 의심 아님으로 기록`); renderCmp(true); }
+    const doc = docOf(nt);
+    try { await api('PUT', `/projects/${S.pid}/pds/links`, { doc_no: doc, new_tag: nt, old_tag: ot, dismiss: true });
+      undoPush(`${nt} ↔ ${ot} 변경 의심 아님`, () => api('PUT', `/projects/${S.pid}/pds/links`, { doc_no: doc, new_tag: nt, old_tag: ot, dismiss: false }));
+      toast(`${nt} ↔ ${ot} : 변경 의심 아님으로 기록${UZ}`); renderCmp(true); }
     catch (e) { toast(e.message, 1); } };
   const first = view();
   await loadMarks('cmp');
@@ -253,7 +321,8 @@ async function renderCmp(keep) {                          // keep = after a link
       else if (t.matches('[data-no]') && e.type === 'click') notThis(t.dataset.no, t.dataset.old); } });
   if (at) grids.cmp.setScroll(at[0], at[1]);
   const refresh = () => { const v = view(); g.setCols(v.cols, v.rows); };
-  bindXl(el);
+  bindXl(el); bindUndo(el);
+  $$('[data-delrev]', el).forEach(b => b.onclick = () => delDocs([{ id: +b.dataset.delrev, name: b.dataset.name }], () => { P.old = P.nw = null; P.ckey = null; renderCmp(); }));
   bindDocBar(el, () => { P.old = P.nw = null; P.only = null; renderCmp(); });
   if (one) { $('select[data-c="old"]', el).onchange = e => { P.old = +e.target.value; P.nw = nw.id; renderCmp(); };
     $('select[data-c="new"]', el).onchange = e => { P.nw = +e.target.value; P.old = null; renderCmp(); }; }
@@ -317,7 +386,7 @@ async function renderSum() {
 const FST = { New: 'st-n', Delete: 'st-d', Changed: 'st-c', 'Changed (Tag 변경)': 'st-r', 'No Change': 'st-0', 'New (HOLD)': 'st-h' };
 const fsp = s => `<span class="pst ${FST[s] || ''}">${esc(s)}</span>`;
 P.sel = LS.get('pds.prsel', {}); P.fs = ''; P.body = ''; P.rq = '';
-P.useSet = LS.get('pds.useset', 0); P.cf = {};
+P.useSet = LS.get('pds.useset', 0);
 const selQ = () => P.useSet && P.hasSet ? 'sel=set' : Object.keys(P.sel).length ? `sel=${encodeURIComponent(JSON.stringify(P.sel))}` : '';
 const prXl = kind => {
   const docs = P.docs.size === 1 ? `&doc_no=${encodeURIComponent([...P.docs][0])}` : '';
@@ -369,7 +438,7 @@ async function renderReview(keep) {
     return (slot === 1 ? `<option value="0" ${cur ? '' : 'selected'}>— 없음 (두 Rev. 만) —</option>` : '') + d.choices.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>Rev.${esc(c.rev || '?')} · ${esc(c.filename)}</option>`).join('');
   };
   el.innerHTML = `<div class="vh"><h2>최종 검토 (PR Review)</h2><span class="soft">이전 Rev. 을 기준으로 최신 · 최종 Rev. 을 Tag 마다 세 줄로 — 빨간 글씨 = 이전 Rev. 과 다른 값 · 최종 Rev. 의 'is missing' 표기는 HOLD 로 추가</span>
-      <span class="sp"></span><button class="pbig pri" data-prxl="compare" title="Tag 마다 이전 · 최신 · 최종 (· 사유) 행 · No. 와 최종 Status 셀 병합 · 바뀐 값 빨간 굵은 글씨 · Summary 시트">⇩ PDS Compare (v9 양식)</button>
+      <span class="sp"></span>${undoBtn()}<button class="pbig pri" data-prxl="compare" title="Tag 마다 이전 · 최신 · 최종 (· 사유) 행 · No. 와 최종 Status 셀 병합 · 바뀐 값 빨간 굵은 글씨 · Summary 시트">⇩ PDS Compare (v9 양식)</button>
       <button class="pbig pri" data-prxl="qty" title="왼쪽 이전 Rev. 목록 · 오른쪽 최종 목록 (Keep / New / Delete) · Size×Rating · Function · Area · Body Type 수량표 (COUNTIFS)">⇩ Valve Q'ty</button>
       <button class="pbig pri" data-iqy title="Excel 로 여는 '실시간 연결' 파일 (.iqy) — 열면 이 검토 표가 들어오고, Excel 의 데이터 › 모두 새로 고침 을 누를 때마다 지금 확정 · 매칭이 그대로 반영됩니다 (필터는 Excel 의 필터 그대로)">⇩ Excel 실시간 연결</button>
       <button class="pbig pri" data-pop title="이 화면을 새 창으로 — 두 창은 실시간으로 함께 바뀝니다 (확정 · 매칭 · 업로드)">⧉ 새 창</button></div>
@@ -378,12 +447,14 @@ async function renderReview(keep) {
       <button data-topin>매칭 바꾸기 →</button><span class="sp"></span><span class="plive" data-live title="다른 창 · 다른 사람이 확정하면 몇 초 안에 이 화면도 바뀝니다">● 실시간 연결</span></div>`
     : `<div class="card pset"><span class="soft">이전 · 최신 PDF 를 직접 짝지어 검토하려면</span><button data-topin>⇪ 비교 검토 준비</button><span class="sp"></span><span class="plive" data-live>● 실시간 연결</span></div>`}
     ${docBar(sm.documents, true)}
-    <div class="card prsel"><div class="prscroll"><table class="t"><thead><tr><th>PDS 문서</th><th>Area</th><th>이전 Rev. (비교 기준)</th><th>최신 Rev.</th><th>최종 Rev.</th><th>최종 Rev. 'is missing'</th><th>Tag 이전 → 최종</th></tr></thead><tbody>
+    <div class="card prsel"><div class="prscroll"><table class="t"><thead><tr><th>PDS 문서</th><th>Area</th><th>이전 Rev. (비교 기준)</th><th>최신 Rev.</th><th>최종 Rev.</th><th>최종 Rev. 'is missing'</th><th>Tag 이전 → 최종</th><th>삭제</th></tr></thead><tbody>
       ${docs.map(d => `<tr><td class="prdoc" title="${esc(d.doc_no + (d.title ? ' — ' + d.title : ''))}"><b>${esc(d.doc_no)}</b>${d.title ? `<div class="soft">${esc(short(d.title) || d.title.slice(0, 50))}</div>` : ''}</td><td>${d.area ? `<span class="parea">${esc(d.area)}</span>` : ''}</td>
         ${[0, 1, 2].map(k => `<td class="prrev"><select data-rs="${esc(d.doc_no)}" data-k="${k}" ${P.useSet && P.hasSet ? 'disabled title="검토 세트 — 비교 검토 준비에서 매칭을 바꿉니다"' : ''}>${opt(d, k)}</select>${k === 0 && d.prev_doc_no && d.prev_doc_no !== d.doc_no ? `<div class="soft">이전 번호 ${esc(d.prev_doc_no)}</div>` : ''}</td>`).join('')}
         <td>${d.missing.length ? d.missing.map(t => `<span class="pst st-h">${esc(t)}</span>`).join(' ') : '<span class="soft">없음</span>'}</td>
-        <td class="mono">${d.counts.prev_tags} → ${d.counts.final_tags}</td></tr>
-        <tr class="pchkrow"><td colspan="7" title="파일 안의 TITLE NO. · REVISION NO. 로 확인한 결과 (파일 이름이 아니라)">${(d.idents || []).map((x, k) => x ? `<span class="pidn">${['이전', '중간', '최종'][k]} <b>${esc(x.doc_no || '?')}</b> ${esc(x.label || '')}</span>` : '').join(' → ')}
+        <td class="mono">${d.counts.prev_tags} → ${d.counts.final_tags}</td>
+        <td class="prdel">${P.useSet && P.hasSet ? `<button class="pdel" data-delpair="${(d.ids || []).join(',')}" title="이 비교 결과를 검토 세트에서 뺍니다 — PDF 는 그대로 남습니다 (Ctrl+Z)">✕ 비교 삭제</button>` : ''}
+          <button class="pdel" data-delpds="${esc(d.doc_no)}" title="이 비교에 쓴 PDS 파일을 골라 지웁니다 (휴지통 · Ctrl+Z)">🗑 PDS 삭제</button></td></tr>
+        <tr class="pchkrow"><td colspan="8" title="파일 안의 TITLE NO. · REVISION NO. 로 확인한 결과 (파일 이름이 아니라)">${(d.idents || []).map((x, k) => x ? `<span class="pidn">${['이전', '중간', '최종'][k]} <b>${esc(x.doc_no || '?')}</b> ${esc(x.label || '')}</span>` : '').join(' → ')}
           ${(d.check || []).map(c => `<span class="pck pck-${c.lvl}">${{ ok: '✓', warn: '⚠', err: '✕' }[c.lvl]} ${esc(c.msg)}</span>`).join(' ')}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="prbody">${['', ...bodies].map(b => `<button data-body="${esc(b)}" class="${P.body === b ? 'on' : ''}">${b ? esc(b) : '전체 Body'} <b>${b ? by[b].live : items.filter(i => i.final !== 'Delete').length}</b></button>`).join('')}
       <span class="soft">Body 별 최종 수량 (삭제 제외) — HOLD 의 Body 는 유사 Tag 기준</span></div>
@@ -421,8 +492,12 @@ async function renderReview(keep) {
       h: `${ok ? '<b class="xsimv" title="사용자 확정">✓</b>' : `<button class="xok" data-simok="${esc(i.tag)}" data-sim="${esc(i.sim)}" data-doc="${esc(i._d.doc_no)}" title="이 유사 Tag 로 확정">✓</button>`}<select class="xsimsel" data-tag="${esc(i.tag)}" data-doc="${esc(i._d.doc_no)}">${
         cs.map((t, n) => `<option value="${esc(t)}" ${t === i.sim ? 'selected' : ''}>${esc(t)}${!ok && n === 0 ? ' (자동)' : ''}</option>`).join('')}${ok ? '<option value="">↺ 자동으로</option>' : ''}</select>` };
   };
+  const itemOf = (doc, tag) => items.find(i => i._d.doc_no === doc && i.tag === tag);
   const put = async (path, body, msg) => {
-    try { await api('PUT', `/projects/${S.pid}/pds/${path}`, body); toast(msg); renderReview(true); } catch (e) { toast(e.message, 1); } };
+    const i = itemOf(body.doc_no, path === 'sim' ? body.tag : body.new_tag);
+    const back = path === 'sim' ? { ...body, sim: i?.sim_conf ? i.sim : '' } : { ...body, old_tag: i?.final === 'Changed (Tag 변경)' ? i.old_tag : '' };
+    try { await api('PUT', `/projects/${S.pid}/pds/${path}`, body); undoPush(msg, () => api('PUT', `/projects/${S.pid}/pds/${path}`, back));
+      toast(msg + UZ); renderReview(true); } catch (e) { toast(e.message, 1); } };
   const onAction = (t, e) => {
     if (t.matches('select.xlink') && e.type === 'change' && t.value)
       put('links', { doc_no: t.dataset.doc, new_tag: t.dataset.new, old_tag: t.value }, `${t.dataset.new} ← 이전 ${t.value} : Tag 변경으로 확정 (Summary · Excel 반영)`);
@@ -432,31 +507,17 @@ async function renderReview(keep) {
     else if (t.matches('[data-simok]') && e.type === 'click') put('sim', { doc_no: t.dataset.doc, tag: t.dataset.simok, sim: t.dataset.sim }, `${t.dataset.simok} 유사 Tag = ${t.dataset.sim} (사용자 확정)`);
   };
   let fresh = true;
-  // valve62 (user 2026-12-05: '엑셀에서 필터'): ▾ on a header = Excel's filter — the values of the 최종 row (else 이전) of each Tag
-  const fv = (i, k) => String((i.fin || i.prev)?.[k] ?? '');
-  const ACC = { 'PDS 문서': i => i._d.doc_no, '최종 Status': i => i.final, Tag: i => i.tag, '이전 Tag': i => i.old_tag || '', '유사 Tag': i => i.sim || '',
-    Body: i => i.body || '', '유사 Tag 확정': i => i.sim_conf ? '확정' : (i.sim_cands || []).length ? '자동' : '', ...Object.fromEntries(F.map(f => [f.label, i => fv(i, f.key)])) };
-  let curCols = [];
-  const passF = (i, skip) => Object.entries(P.cf).every(([l, set]) => l === skip || !ACC[l] || set.has(String(ACC[l](i))));
+  // valve65: the ▾ filter · sort of every column is the grid's own (xgrid.js) — a Tag's rows (이전 · 최신 · 최종 · 사유) stay together
   const base = () => { const q = P.rq.toUpperCase();
     return items.filter(i => (!P.fs || i.final === P.fs) && (!P.body || i.body === P.body)
       && (!q || [i.tag, i.old_tag, i.fin?.location, i.prev?.location].join(' ').toUpperCase().includes(q))); };
-  const filter = {
-    values(j) { const l = curCols[j].label, m = new Map(); base().filter(i => passF(i, l)).forEach(i => { const v = String(ACC[l](i)); m.set(v, (m.get(v) || 0) + 1); });
-      if (P.cf[l]) P.cf[l].forEach(v => m.has(v) || m.set(v, 0));
-      return [...m].sort((a, b) => a[0].localeCompare(b[0], 'ko', { numeric: true })); },
-    get(j) { return P.cf[curCols[j]?.label] || null; },
-    set(j, set) { const l = curCols[j].label; if (set) P.cf[l] = set; else delete P.cf[l]; fresh = true; view(); },
-  };
   const view = () => {
-    const its = base().filter(i => passF(i));
+    const its = base();
     const keys = P.prOnly ? F.map(f => f.key).filter(k => its.some(i => i.final_diff.includes(k) || i.latest_diff.includes(k))) : F.map(f => f.key);
     const many = docs.length > 1;
     const cols = [{ label: 'No.', w: 44 }, { label: '최종 Status', w: 132 }, ...(many ? [{ label: 'PDS 문서', w: 140 }] : []), { label: 'Row', w: 48 }, { label: 'Status', w: 96 },
       { label: 'Tag', w: 120 }, { label: '이전 Tag', w: 170 }, { label: '유사 Tag', w: 178 }, { label: 'Rev.', w: 64 }, { label: 'Body', w: 70 },
       ...keys.map(k => ({ label: lab[k], w: fw(k) })), { label: '비고 / 사유', w: 360 }];
-    cols.forEach(c => { if (ACC[c.label]) c.f = true; });
-    curCols = cols;
     const rows = [];
     its.forEach(i => {
       const d = i._d, rv = d.revs;
@@ -482,15 +543,13 @@ async function renderReview(keep) {
           cells.push({ v, c: (red ? 'xr' : '') + (v === 'HOLD' ? ' xhold' : ''), t: red ? `${lab[k]}: 이전 ${i.prev?.[k] ?? ''} → ${kind} ${v}` : v });
         });
         cells.push({ v: kind === '사유' ? reason : '', c: 'xnote', t: reason });
-        rows.push({ cls: [j ? '' : 'xt', kind === '최종' ? (i.final === 'New (HOLD)' ? 'pr-hold' : 'pr-fin') : kind === '사유' ? 'pr-why' : ''].join(' '), cells, mk: `${d.doc_no}|${i.tag}|${kind}` });
+        rows.push({ cls: [j ? '' : 'xt', kind === '최종' ? (i.final === 'New (HOLD)' ? 'pr-hold' : 'pr-fin') : kind === '사유' ? 'pr-why' : ''].join(' '), cells, g: `${d.doc_no}|${i.final}|${i.tag}`, mk: `${d.doc_no}|${i.tag}|${kind}` });
       });
     });
-    const nf = Object.keys(P.cf).length;
-    $('[data-cnt]', el).innerHTML = `Tag ${its.length}개 · ${rows.length}줄` + (nf ? ` <button data-cfx title="${esc(Object.keys(P.cf).join(' · '))}">⧩ 필터 ${nf}개 ✕ 모두 해제</button>` : '');
-    $('[data-cfx]', el)?.addEventListener('click', () => { P.cf = {}; fresh = true; view(); });
+    $('[data-cnt]', el).textContent = `Tag ${its.length}개 · ${rows.length}줄`;
     $$('[data-fs]', el).forEach(b => b.classList.toggle('on', b.dataset.fs === P.fs));
     if (!fresh && grids.prv && grids.prv._k === keys.join()) grids.prv.setRows(rows);
-    else { grid('prv', $('[data-grid]', el), { cols, rows, freeze: many ? 7 : 6, onAction, filter, marks: marksOf('prv') }); grids.prv._k = keys.join(); }
+    else { grid('prv', $('[data-grid]', el), { cols, rows, freeze: many ? 7 : 6, onAction, marks: marksOf('prv') }); grids.prv._k = keys.join(); }
     fresh = false;
   };
   view();
@@ -513,6 +572,17 @@ async function renderReview(keep) {
     if (!w) toast('새 창이 막혔습니다 — 브라우저의 팝업 허용을 켜 주세요', 1); };
   $$('[data-us]', el).forEach(b => b.onclick = () => { P.useSet = +b.dataset.us; LS.set('pds.useset', P.useSet); renderReview(); });
   $$('[data-topin]', el).forEach(b => b.onclick = () => V.go('pin'));
+  bindUndo(el);
+  // valve65 ('비교 된 결과 삭제' · '입력된 pds 삭제'): ✕ = this pair out of the 검토 세트 (files stay) · 🗑 = the PDS files themselves
+  $$('[data-delpair]', el).forEach(b => b.onclick = async () => { const ids = b.dataset.delpair.split(',').map(Number), was = set.pairs;
+    const left = was.filter(p => !(p[0] === ids[0] && p[2] === ids[2]));
+    if (left.length === was.length || !confirm('이 비교 결과를 검토 세트에서 뺄까요?\n\nPDF 는 지워지지 않습니다 — 비교 검토 준비에서 다시 짝지을 수 있고, Ctrl+Z 로 바로 되돌립니다.')) return;
+    try { await api('PUT', `/projects/${S.pid}/pds/set`, { pairs: left, force: true });
+      undoPush('비교 결과 삭제', () => api('PUT', `/projects/${S.pid}/pds/set`, { pairs: was, force: true }));
+      toast(`비교 결과를 뺐습니다 (PDF 는 그대로)${UZ}`); renderReview(); } catch (e) { toast(e.message, 1); } });
+  $$('[data-delpds]', el).forEach(b => b.onclick = () => { const d = docs.find(x => x.doc_no === b.dataset.delpds); if (!d) return;
+    const fs = [...new Set((d.ids || []).filter(Boolean))].map(id => { const c = (d.choices || []).find(x => x.id === id) || {}; return { id, name: `${d.doc_no} Rev.${c.rev || '?'} · ${c.filename || ''}` }; });
+    pickDel(fs, renderReview); });
   bindDocBar(el, renderReview);
 }
 
