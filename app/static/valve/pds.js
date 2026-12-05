@@ -17,7 +17,7 @@ const lv = l => l ? `<span class="plv ${LV[l] || ''}">${esc(l)}</span>` : '';
 const stp = s => `<span class="pst ${STC[s] || ''}">${esc(s)}</span>`;
 
 function buildMenu() {
-  const M = [['pdash', '▦', 'PDS 현황'], ['prv', '✔', '최종 검토 (PR Review)'], ['psum', 'Σ', '변경 Summary'], ['pcmp', '⇆', 'Rev. 비교'], ['ptags', '☷', 'PDS Tag 목록'], ['docs', '▤', 'PDS 올리기']];
+  const M = [['pdash', '▦', 'PDS 현황'], ['pin', '⇪', '비교 검토 준비'], ['prv', '✔', '최종 검토 (PR Review)'], ['psum', 'Σ', '변경 Summary'], ['pcmp', '⇆', 'Rev. 비교'], ['ptags', '☷', 'PDS Tag 목록'], ['docs', '▤', 'PDS 올리기']];
   window.INST_VIEWS = M.map(m => m[0]);
   window.PDS_PAGE = true;
   window.DOC_KINDS = ['process'];                         // this page uploads PDS only (kept on the base project · 공통 자료)
@@ -304,16 +304,36 @@ async function renderSum() {
 const FST = { New: 'st-n', Delete: 'st-d', Changed: 'st-c', 'Changed (Tag 변경)': 'st-r', 'No Change': 'st-0', 'New (HOLD)': 'st-h' };
 const fsp = s => `<span class="pst ${FST[s] || ''}">${esc(s)}</span>`;
 P.sel = LS.get('pds.prsel', {}); P.fs = ''; P.body = ''; P.rq = '';
-const selQ = () => Object.keys(P.sel).length ? `sel=${encodeURIComponent(JSON.stringify(P.sel))}` : '';
+P.useSet = LS.get('pds.useset', 0); P.cf = {};
+const selQ = () => P.useSet && P.hasSet ? 'sel=set' : Object.keys(P.sel).length ? `sel=${encodeURIComponent(JSON.stringify(P.sel))}` : '';
 const prXl = kind => {
   const docs = P.docs.size === 1 ? `&doc_no=${encodeURIComponent([...P.docs][0])}` : '';
   return download(`/projects/${S.pid}/pds_review.xlsx?kind=${kind}${docs}&${selQ()}`)
     .then(r => toast(`${kind === 'qty' ? "Valve Q'ty" : 'PDS Compare (PR Review)'} Excel — PDS ${r.headers.get('X-Count')}개`)).catch(e => toast(e.message, 1));
 };
+/* valve62 (user 2026-12-05: '실시간 링크'): windows of this browser hear each other at once (valve.js BroadcastChannel →
+   PDS.changed); other PCs: every 5 s the screen asks the server with its ETag — only a change (304 otherwise) redraws */
+function live(path) {
+  clearInterval(P.liveT);
+  const mark = () => { const b = $('#v-prv [data-live]'); if (b) b.textContent = `● 실시간 연결 · ${new Date().toTimeString().slice(0, 8)}`; };
+  P.liveT = setInterval(async () => {
+    if (S.view !== 'prv' || document.hidden || document.querySelector('.xgfbox') || P.busy) return;
+    try {
+      const r = await fetch('/api/valve' + path, { headers: P.etag ? { 'If-None-Match': P.etag } : {} });
+      if (r.status === 200 && r.headers.get('etag') !== P.etag) { renderReview(true); return; }
+      mark();
+    } catch (_) { const b = $('#v-prv [data-live]'); if (b) { b.textContent = '○ 서버 연결 끊김'; b.classList.add('off'); } }
+  }, 5000);
+  setTimeout(mark, 0);
+}
 async function renderReview(keep) {
   const el = $('#v-prv'), at = keep && grids.prv ? grids.prv.getScroll() : null;
   const done = loading(el, '최종 검토 (PR Review)');
-  const [sm, R0] = await Promise.all([getSum(true), api('GET', `/projects/${S.pid}/pds/review?${selQ()}`)]).finally(done);
+  const set = await api('GET', `/projects/${S.pid}/pds/set`).catch(() => ({ pairs: [] }));
+  P.hasSet = !!(set.pairs || []).length;
+  const path = `/projects/${S.pid}/pds/review?${selQ()}`;
+  const [sm, R0] = await Promise.all([getSum(true), api('GET', path, undefined, true).then(r => { P.etag = r.headers.get('etag'); return r.json(); })]).finally(done);
+  live(path);
   const docsAll = R0.documents, docs = docsAll.filter(d => inSel(d.doc_no));
   if (!docsAll.length) {
     el.innerHTML = `<div class="vh"><h2>최종 검토 (PR Review)</h2></div>${docBar(sm.documents)}<div class="card"><div class="empty">같은 문서 번호로 두 Rev. 이상 올린 PDS 가 없습니다 —
@@ -334,11 +354,17 @@ async function renderReview(keep) {
   };
   el.innerHTML = `<div class="vh"><h2>최종 검토 (PR Review)</h2><span class="soft">이전 Rev. 을 기준으로 최신 · 최종 Rev. 을 Tag 마다 세 줄로 — 빨간 글씨 = 이전 Rev. 과 다른 값 · 최종 Rev. 의 'is missing' 표기는 HOLD 로 추가</span>
       <span class="sp"></span><button class="pbig pri" data-prxl="compare" title="Tag 마다 이전 · 최신 · 최종 (· 사유) 행 · No. 와 최종 Status 셀 병합 · 바뀐 값 빨간 굵은 글씨 · Summary 시트">⇩ PDS Compare (v9 양식)</button>
-      <button class="pbig pri" data-prxl="qty" title="왼쪽 이전 Rev. 목록 · 오른쪽 최종 목록 (Keep / New / Delete) · Size×Rating · Function · Area · Body Type 수량표 (COUNTIFS)">⇩ Valve Q'ty</button></div>
+      <button class="pbig pri" data-prxl="qty" title="왼쪽 이전 Rev. 목록 · 오른쪽 최종 목록 (Keep / New / Delete) · Size×Rating · Function · Area · Body Type 수량표 (COUNTIFS)">⇩ Valve Q'ty</button>
+      <button class="pbig pri" data-iqy title="Excel 로 여는 '실시간 연결' 파일 (.iqy) — 열면 이 검토 표가 들어오고, Excel 의 데이터 › 모두 새로 고침 을 누를 때마다 지금 확정 · 매칭이 그대로 반영됩니다 (필터는 Excel 의 필터 그대로)">⇩ Excel 실시간 연결</button>
+      <button class="pbig pri" data-pop title="이 화면을 새 창으로 — 두 창은 실시간으로 함께 바뀝니다 (확정 · 매칭 · 업로드)">⧉ 새 창</button></div>
+    ${P.hasSet ? `<div class="card pset"><b>검토 세트</b> ${set.pairs.length}쌍 <span class="soft">— 비교 검토 준비에서 매칭 · ${esc(set.by || '')} ${esc(day(set.at))}</span>
+      <button data-us="1" class="${P.useSet ? 'on' : ''}">세트만 보기</button><button data-us="0" class="${P.useSet ? '' : 'on'}">전체 PDS (문서 번호끼리)</button>
+      <button data-topin>매칭 바꾸기 →</button><span class="sp"></span><span class="plive" data-live title="다른 창 · 다른 사람이 확정하면 몇 초 안에 이 화면도 바뀝니다">● 실시간 연결</span></div>`
+    : `<div class="card pset"><span class="soft">이전 · 최신 PDF 를 직접 짝지어 검토하려면</span><button data-topin>⇪ 비교 검토 준비</button><span class="sp"></span><span class="plive" data-live>● 실시간 연결</span></div>`}
     ${docBar(sm.documents, true)}
     <div class="card prsel"><table class="t"><thead><tr><th>PDS 문서</th><th>Area</th><th>이전 Rev. (비교 기준)</th><th>최신 Rev.</th><th>최종 Rev.</th><th>최종 Rev. 'is missing'</th><th>Tag 이전 → 최종</th></tr></thead><tbody>
       ${docs.map(d => `<tr><td><b>${esc(d.doc_no)}</b>${d.title ? `<div class="soft">${esc(short(d.title) || d.title.slice(0, 50))}</div>` : ''}</td><td>${d.area ? `<span class="parea">${esc(d.area)}</span>` : ''}</td>
-        ${[0, 1, 2].map(k => `<td><select data-rs="${esc(d.doc_no)}" data-k="${k}">${opt(d, k)}</select></td>`).join('')}
+        ${[0, 1, 2].map(k => `<td><select data-rs="${esc(d.doc_no)}" data-k="${k}" ${P.useSet && P.hasSet ? 'disabled title="검토 세트 — 비교 검토 준비에서 매칭을 바꿉니다"' : ''}>${opt(d, k)}</select>${k === 0 && d.prev_doc_no && d.prev_doc_no !== d.doc_no ? `<div class="soft">이전 번호 ${esc(d.prev_doc_no)}</div>` : ''}</td>`).join('')}
         <td>${d.missing.length ? d.missing.map(t => `<span class="pst st-h">${esc(t)}</span>`).join(' ') : '<span class="soft">없음</span>'}</td>
         <td class="mono">${d.counts.prev_tags} → ${d.counts.final_tags}</td></tr>`).join('')}</tbody></table></div>
     <div class="prbody">${['', ...bodies].map(b => `<button data-body="${esc(b)}" class="${P.body === b ? 'on' : ''}">${b ? esc(b) : '전체 Body'} <b>${b ? by[b].live : items.filter(i => i.final !== 'Delete').length}</b></button>`).join('')}
@@ -388,15 +414,31 @@ async function renderReview(keep) {
     else if (t.matches('[data-simok]') && e.type === 'click') put('sim', { doc_no: t.dataset.doc, tag: t.dataset.simok, sim: t.dataset.sim }, `${t.dataset.simok} 유사 Tag = ${t.dataset.sim} (사용자 확정)`);
   };
   let fresh = true;
+  // valve62 (user 2026-12-05: '엑셀에서 필터'): ▾ on a header = Excel's filter — the values of the 최종 row (else 이전) of each Tag
+  const fv = (i, k) => String((i.fin || i.prev)?.[k] ?? '');
+  const ACC = { 'PDS 문서': i => i._d.doc_no, '최종 Status': i => i.final, Tag: i => i.tag, '이전 Tag': i => i.old_tag || '', '유사 Tag': i => i.sim || '',
+    Body: i => i.body || '', '유사 Tag 확정': i => i.sim_conf ? '확정' : (i.sim_cands || []).length ? '자동' : '', ...Object.fromEntries(F.map(f => [f.label, i => fv(i, f.key)])) };
+  let curCols = [];
+  const passF = (i, skip) => Object.entries(P.cf).every(([l, set]) => l === skip || !ACC[l] || set.has(String(ACC[l](i))));
+  const base = () => { const q = P.rq.toUpperCase();
+    return items.filter(i => (!P.fs || i.final === P.fs) && (!P.body || i.body === P.body)
+      && (!q || [i.tag, i.old_tag, i.fin?.location, i.prev?.location].join(' ').toUpperCase().includes(q))); };
+  const filter = {
+    values(j) { const l = curCols[j].label, m = new Map(); base().filter(i => passF(i, l)).forEach(i => { const v = String(ACC[l](i)); m.set(v, (m.get(v) || 0) + 1); });
+      if (P.cf[l]) P.cf[l].forEach(v => m.has(v) || m.set(v, 0));
+      return [...m].sort((a, b) => a[0].localeCompare(b[0], 'ko', { numeric: true })); },
+    get(j) { return P.cf[curCols[j]?.label] || null; },
+    set(j, set) { const l = curCols[j].label; if (set) P.cf[l] = set; else delete P.cf[l]; fresh = true; view(); },
+  };
   const view = () => {
-    const q = P.rq.toUpperCase();
-    const its = items.filter(i => (!P.fs || i.final === P.fs) && (!P.body || i.body === P.body)
-      && (!q || [i.tag, i.old_tag, i.fin?.location, i.prev?.location].join(' ').toUpperCase().includes(q)));
+    const its = base().filter(i => passF(i));
     const keys = P.prOnly ? F.map(f => f.key).filter(k => its.some(i => i.final_diff.includes(k) || i.latest_diff.includes(k))) : F.map(f => f.key);
     const many = docs.length > 1;
     const cols = [{ label: 'No.', w: 44 }, { label: '최종 Status', w: 132 }, ...(many ? [{ label: 'PDS 문서', w: 140 }] : []), { label: 'Row', w: 48 }, { label: 'Status', w: 96 },
       { label: 'Tag', w: 120 }, { label: '이전 Tag', w: 170 }, { label: '유사 Tag', w: 178 }, { label: 'Rev.', w: 64 }, { label: 'Body', w: 70 },
       ...keys.map(k => ({ label: lab[k], w: fw(k) })), { label: '비고 / 사유', w: 360 }];
+    cols.forEach(c => { if (ACC[c.label]) c.f = true; });
+    curCols = cols;
     const rows = [];
     its.forEach(i => {
       const d = i._d, rv = d.revs;
@@ -425,10 +467,12 @@ async function renderReview(keep) {
         rows.push({ cls: [j ? '' : 'xt', kind === '최종' ? (i.final === 'New (HOLD)' ? 'pr-hold' : 'pr-fin') : kind === '사유' ? 'pr-why' : ''].join(' '), cells });
       });
     });
-    $('[data-cnt]', el).textContent = `Tag ${its.length}개 · ${rows.length}줄`;
+    const nf = Object.keys(P.cf).length;
+    $('[data-cnt]', el).innerHTML = `Tag ${its.length}개 · ${rows.length}줄` + (nf ? ` <button data-cfx title="${esc(Object.keys(P.cf).join(' · '))}">⧩ 필터 ${nf}개 ✕ 모두 해제</button>` : '');
+    $('[data-cfx]', el)?.addEventListener('click', () => { P.cf = {}; fresh = true; view(); });
     $$('[data-fs]', el).forEach(b => b.classList.toggle('on', b.dataset.fs === P.fs));
     if (!fresh && grids.prv && grids.prv._k === keys.join()) grids.prv.setRows(rows);
-    else { grid('prv', $('[data-grid]', el), { cols, rows, freeze: many ? 7 : 6, onAction }); grids.prv._k = keys.join(); }
+    else { grid('prv', $('[data-grid]', el), { cols, rows, freeze: many ? 7 : 6, onAction, filter }); grids.prv._k = keys.join(); }
     fresh = false;
   };
   view();
@@ -444,6 +488,13 @@ async function renderReview(keep) {
     P.sel[d.doc_no] = ids; LS.set('pds.prsel', P.sel); renderReview();
   });
   $$('[data-prxl]', el).forEach(b => b.onclick = () => prXl(b.dataset.prxl));
+  $('[data-iqy]', el).onclick = () => download(`/projects/${S.pid}/pds/review.iqy?${selQ()}${P.docs.size === 1 ? `&doc_no=${encodeURIComponent([...P.docs][0])}` : ''}`)
+    .then(() => toast("Excel 실시간 연결 파일 — Excel 로 열고 '데이터 › 모두 새로 고침' 을 누르면 최신 검토가 들어옵니다")).catch(e => toast(e.message, 1));
+  $('[data-pop]', el).onclick = () => { const u = new URL(location.href); u.hash = '#prv';
+    const w = window.open(u.toString(), 'pds-prv-' + Date.now(), 'popup=yes,width=1500,height=950');
+    if (!w) toast('새 창이 막혔습니다 — 브라우저의 팝업 허용을 켜 주세요', 1); };
+  $$('[data-us]', el).forEach(b => b.onclick = () => { P.useSet = +b.dataset.us; LS.set('pds.useset', P.useSet); renderReview(); });
+  $$('[data-topin]', el).forEach(b => b.onclick = () => V.go('pin'));
   bindDocBar(el, renderReview);
 }
 
@@ -461,7 +512,126 @@ buildMenu();
   }).catch(() => { if (++n < 8) setTimeout(tick, 800); });
   setTimeout(tick, 300);
 })();
-const RUN = { pdash: renderDash, prv: renderReview, psum: renderSum, ptags: renderTags, pcmp: renderCmp };
-window.PDS = { render(v) { P.sum = null; P.tags = null; P.ckey = null;          // each menu visit reads afresh (a PDS just uploaded shows at once)
+/* ── 비교 검토 준비 — valve62 (user 2026-12-05: '이전 pdf 넣는 곳과 최신 pdf 넣는 곳 · 여러 개를 넣으면 우선 list · 검토 시작을
+   누르면 검토 · 사용자가 비교 대상을 서로 매칭'): files are only listed (their number · Rev. read from the first pages, nothing
+   stored) until 검토 시작 — then the new ones are uploaded and the matched pairs become the 검토 세트 of 최종 검토 ──────────── */
+P.stg = { old: [], new: [] }; P.mt = {};
+let FK = 0;
+const revRank = f => { const r = String(f.rev || '').toUpperCase(), adv = /advance/i.test(f.name) ? 0.5 : 0;
+  const n = /^\d+$/.test(r) ? 100 + +r : /^[A-Z]$/.test(r) ? r.charCodeAt(0) - 64 : /^[A-Z]\d+$/.test(r) ? r.charCodeAt(0) - 64 + +r.slice(1) / 100 : 50;
+  return n + adv + (f.id || 0) / 1e9; };
+const fileOf = k => P.stg.old.find(f => f.k === k) || P.stg.new.find(f => f.k === k);
+const flab = f => `${f.doc_no || '(문서 번호 못 읽음)'} · Rev.${f.rev || '?'} · ${f.name}`;
+function plan() {
+  const N = P.stg.new.filter(f => !f.err), O = P.stg.old.filter(f => !f.err), grp = {};
+  N.forEach(f => (grp[f.doc_no || '#' + f.k] ||= []).push(f));
+  Object.values(grp).forEach(g => g.sort((a, b) => revRank(b) - revRank(a)));
+  const auto = f => { const g = grp[f.doc_no || '#' + f.k]; return g[0] === f && g[1] ? g[1].k : ''; };
+  const midOf = f => { const o = P.mt[f.k]; return o && 'mid' in o ? o.mid : auto(f); };
+  const mids = new Set(N.map(midOf).filter(Boolean));
+  const rows = N.filter(f => !mids.has(f.k)).map(f => {
+    const o = P.mt[f.k] || {}, same = O.filter(x => x.doc_no && x.doc_no === f.doc_no).sort((a, b) => revRank(b) - revRank(a));
+    const prevK = 'prev' in o ? o.prev : (same[0]?.k || ''), midK = midOf(f);
+    return { fin: f, prev: fileOf(prevK) || null, mid: fileOf(midK) || null, how: 'prev' in o || 'mid' in o ? 'user' : prevK ? 'auto' : 'none', off: !!o.off };
+  });
+  const used = new Set(rows.filter(r => !r.off).flatMap(r => [r.prev?.k, r.mid?.k]));
+  return { rows, lone: O.filter(f => !used.has(f.k)) };
+}
+async function addFiles(side, files) {
+  const xs = [...files].filter(f => /\.pdf$/i.test(f.name));
+  if (xs.length < files.length) toast('PDF 만 넣을 수 있습니다 — PDF 가 아닌 파일은 뺐습니다', 1);
+  if (!xs.length) return;
+  const its = xs.map(file => ({ k: 'f' + (++FK), side, file, name: file.name, size: file.size, doc_no: '', rev: '', id: null, st: '확인 중', err: '' }));
+  P.stg[side].push(...its); renderPin();
+  const fd = new FormData(); xs.forEach(f => fd.append('files', f, f.name));
+  try {
+    const j = await api('POST', `/projects/${S.pid}/pds/peek`, fd);
+    j.files.forEach((r, n) => Object.assign(its[n], { doc_no: r.doc_no, rev: r.rev, title: r.title, id: r.id, err: r.error,
+      st: r.error || (r.id ? '이미 올라온 파일 (다시 올리지 않음)' : '대기 — 검토 시작 때 올림') }));
+  } catch (e) { its.forEach(f => { f.err = e.message; f.st = e.message; }); }
+  renderPin();
+}
+async function renderPin() {
+  const el = $('#v-pin');
+  const [sm, set] = await Promise.all([getSum(true), api('GET', `/projects/${S.pid}/pds/set`)]);
+  const { rows, lone } = plan();
+  const up = sm.documents.flatMap(d => d.revs.map(r => ({ ...r, doc_no: d.doc_no })));
+  const zone = (side, h, sub) => {
+    const L = P.stg[side], have = new Set(L.map(f => f.id).filter(Boolean));
+    return `<div class="card"><div class="pdrop ${side === 'old' ? 'p-old' : ''}" data-drop="${side}"><h3>${h}</h3><div class="soft">${sub}</div>
+        <div class="soft">여러 개를 한꺼번에 — 끌어다 놓거나 눌러서 고르기 · 넣기만 하고 검토는 <b>검토 시작</b> 을 누를 때</div>
+        <input type="file" accept=".pdf" multiple hidden data-in="${side}"></div>
+      <div class="ptools" style="margin-top:6px"><select data-pick="${side}"><option value="">＋ 이미 올린 PDS 에서 넣기…</option>${up.filter(r => !have.has(r.id)).map(r => `<option value="${r.id}">${esc(r.doc_no)} · Rev.${esc(r.rev || '?')} · ${esc(r.filename)}</option>`).join('')}</select>
+        ${L.length ? `<button data-clrz="${side}">목록 비우기</button>` : ''}<span class="soft">${L.length}개</span></div>
+      <div class="pfiles">${L.length ? `<table class="t"><thead><tr><th>파일</th><th>문서 번호</th><th>Rev.</th><th>상태</th><th></th></tr></thead><tbody>${L.map(f => `<tr>
+        <td title="${esc(f.title || '')}">${esc(f.name)}</td><td class="mono">${esc(f.doc_no || '')}</td><td>${esc(f.rev || '')}</td>
+        <td class="${f.err ? 'pf-err' : f.id ? 'pf-old' : ''}">${esc(f.st)}</td><td><button class="xx" data-rm="${f.k}" title="목록에서 빼기">✕</button></td></tr>`).join('')}</tbody></table>` : '<div class="soft" style="padding:8px">아직 없음</div>'}</div></div>`;
+  };
+  const optF = (L, cur, none) => `<option value="">${none}</option>` + L.filter(f => !f.err).map(f => `<option value="${f.k}" ${cur && cur.k === f.k ? 'selected' : ''}>${esc(flab(f))}</option>`).join('');
+  const HOW = { auto: ['pm-auto', '자동 (같은 문서 번호)'], user: ['pm-user', '사용자 지정'], none: ['pm-none', '짝 없음 — 이전 파일을 고르세요'] };
+  const ok = rows.filter(r => !r.off && r.prev);
+  el.innerHTML = `<div class="vh"><h2>비교 검토 준비</h2><span class="soft">① 이전 · 최신 PDF 넣기 → ② 목록 · 매칭 확인 (바꿀 수 있음) → ③ 검토 시작 → 최종 검토 화면</span></div>
+    ${set.pairs?.length ? `<div class="card pset"><b>지금 검토 세트</b> ${set.pairs.length}쌍 <span class="soft">${esc(set.by || '')} ${esc(day(set.at))}</span><span class="sp"></span>
+      <button data-goprv>최종 검토에서 보기</button><button data-unset title="세트를 지우면 최종 검토는 올린 PDS 전체를 문서 번호끼리 비교합니다">세트 지우기</button></div>` : ''}
+    <div class="pin2">${zone('old', '① 이전 Rev. PDF (비교 기준)', '예: Rev.B — 이 Rev. 을 기준으로 바뀐 값을 찾습니다')}${zone('new', '① 최신 Rev. PDF (검토 대상)', '예: Rev.0 · Advance Copy — 같은 번호가 둘이면 앞 Rev. 은 중간 Rev. 으로')}</div>
+    <div class="card"><h3 style="margin:0 0 6px">② 비교 대상 매칭 <span class="soft" style="font-weight:400">— 같은 문서 번호끼리 자동으로 짝짓습니다. 번호가 바뀐 PDS 는 이전 파일을 직접 고르세요</span></h3>
+      ${rows.length ? `<table class="t pmatch"><thead><tr><th>검토</th><th>최신 Rev. 파일</th><th></th><th>이전 Rev. 파일 (비교 기준)</th><th>중간 Rev. (있으면)</th><th>매칭</th></tr></thead><tbody>
+        ${rows.map(r => `<tr class="${r.off ? 'off' : ''}"><td><input type="checkbox" data-on="${r.fin.k}" ${r.off ? '' : 'checked'}></td>
+          <td><b>${esc(r.fin.doc_no || '(번호 없음)')}</b> · Rev.${esc(r.fin.rev || '?')}<div class="soft">${esc(r.fin.name)}</div></td><td>⇆</td>
+          <td><select data-mp="${r.fin.k}">${optF(P.stg.old, r.prev, '— 고르기 —')}</select></td>
+          <td><select data-mm="${r.fin.k}">${optF([...P.stg.new.filter(f => f !== r.fin), ...P.stg.old], r.mid, '— 없음 —')}</select></td>
+          <td class="${HOW[r.how][0]}">${r.how === 'user' && !r.prev ? '짝 없음' : HOW[r.how][1]}</td></tr>`).join('')}</tbody></table>`
+        : '<div class="soft">최신 Rev. PDF 를 넣으면 여기에 짝이 나옵니다.</div>'}
+      ${lone.length ? `<div class="soft" style="margin-top:6px">짝 없는 이전 파일: ${lone.map(f => esc(flab(f))).join(' · ')}</div>` : ''}</div>
+    <div class="pstart"><button class="pbig pri pgo" data-go ${ok.length ? '' : 'disabled'}>▶ 검토 시작 (${ok.length}쌍)</button><span class="soft" data-gost>${ok.length ? '새 파일을 올리고 읽은 뒤 최종 검토 화면으로 갑니다' : ''}</span></div>`;
+  $$('[data-drop]', el).forEach(z => {
+    const inp = $('[data-in]', z);
+    z.onclick = e => { if (e.target !== inp) inp.click(); };
+    inp.onchange = () => { addFiles(z.dataset.drop, inp.files); inp.value = ''; };
+    z.ondragover = e => { e.preventDefault(); z.classList.add('over'); };
+    z.ondragleave = () => z.classList.remove('over');
+    z.ondrop = e => { e.preventDefault(); z.classList.remove('over'); addFiles(z.dataset.drop, e.dataTransfer.files); };
+  });
+  $$('[data-pick]', el).forEach(s => s.onchange = () => { const r = up.find(x => x.id === +s.value); if (!r) return;
+    P.stg[s.dataset.pick].push({ k: 'f' + (++FK), side: s.dataset.pick, file: null, name: r.filename, doc_no: r.doc_no, rev: r.rev, id: r.id, st: '이미 올린 파일', err: '' }); renderPin(); });
+  $$('[data-rm]', el).forEach(b => b.onclick = () => { for (const s of ['old', 'new']) P.stg[s] = P.stg[s].filter(f => f.k !== b.dataset.rm); delete P.mt[b.dataset.rm]; renderPin(); });
+  $$('[data-clrz]', el).forEach(b => b.onclick = () => { P.stg[b.dataset.clrz] = []; P.mt = {}; renderPin(); });
+  $$('[data-on]', el).forEach(c => c.onchange = () => { (P.mt[c.dataset.on] ||= {}).off = !c.checked; renderPin(); });
+  $$('[data-mp]', el).forEach(c => c.onchange = () => { (P.mt[c.dataset.mp] ||= {}).prev = c.value; renderPin(); });
+  $$('[data-mm]', el).forEach(c => c.onchange = () => { (P.mt[c.dataset.mm] ||= {}).mid = c.value; renderPin(); });
+  $('[data-goprv]', el)?.addEventListener('click', () => { P.useSet = 1; LS.set('pds.useset', 1); V.go('prv'); });
+  $('[data-unset]', el)?.addEventListener('click', async () => { await api('PUT', `/projects/${S.pid}/pds/set`, { pairs: [] }); toast('검토 세트를 지웠습니다 — 최종 검토는 PDS 전체'); renderPin(); });
+  $('[data-go]', el).onclick = () => startReview(ok, $('[data-gost]', el), $('[data-go]', el));
+}
+async function startReview(rows, st, btn) {
+  btn.disabled = true;
+  try {
+    const need = [...new Set(rows.flatMap(r => [r.fin, r.prev, r.mid]).filter(f => f && !f.id && f.file))];
+    for (let n = 0; n < need.length; n++) {
+      const f = need[n]; st.textContent = `올리는 중 ${n + 1}/${need.length} — ${f.name}`;
+      const fd = new FormData(); fd.append('kind', 'process'); fd.append('files', f.file, f.name);
+      const j = await api('POST', `/projects/${S.pid}/upload`, fd);
+      f.jid = j.id; f.id = (j.ids || [])[0] || null; f.st = '읽는 중';
+    }
+    for (let t = 0; need.some(f => f.jid && !f.done); t++) {
+      for (const f of need.filter(x => x.jid && !x.done)) {
+        const j = await api('GET', `/jobs/${f.jid}`);
+        if (j.status !== 'running') { f.done = true; f.st = j.status === 'done' ? '올림' : `오류 — ${(j.errors || []).join(' ') || j.status}`; }
+      }
+      st.textContent = `PDF 읽는 중 ${need.filter(f => f.done).length}/${need.length}`;
+      if (need.some(f => !f.done)) await new Promise(r => setTimeout(r, 500));
+      if (t > 1200) throw new Error('읽기가 너무 오래 걸립니다 — PDS 올리기 화면에서 상태를 확인하세요');
+    }
+    const pairs = rows.filter(r => r.fin.id && r.prev?.id).map(r => [r.prev.id, r.mid?.id || 0, r.fin.id]);
+    if (!pairs.length) throw new Error('올리지 못한 파일이 있어 짝을 만들 수 없습니다');
+    await api('PUT', `/projects/${S.pid}/pds/set`, { pairs });
+    P.sumC = null; P.useSet = 1; LS.set('pds.useset', 1);
+    toast(`검토 세트 ${pairs.length}쌍 — 최종 검토를 엽니다`); V.go('prv');
+  } catch (e) { toast(e.message, 1); st.textContent = e.message; btn.disabled = false; }
+}
+
+const RUN = { pin: renderPin, pdash: renderDash, prv: renderReview, psum: renderSum, ptags: renderTags, pcmp: renderCmp };
+window.PDS = { changed() { if (S.view === 'prv') renderReview(true); else if (S.view === 'pin') renderPin(); },
+  render(v) { P.sum = null; P.tags = null; P.ckey = null;          // each menu visit reads afresh (a PDS just uploaded shows at once)
   (RUN[v] || renderDash)().catch(e => { console.error(e); toast(e.message, 1); }); } };
 })();

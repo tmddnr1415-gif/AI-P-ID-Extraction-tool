@@ -264,7 +264,7 @@ def test_pds_page_is_wired():
     js = Path("app/static/valve/pds.js").read_text(encoding="utf-8")
     vjs = Path("app/static/valve/valve.js").read_text(encoding="utf-8")
     assert "'pds'" in js and "PDS 현황" in js and "Rev. 비교" in js and "window.PDS = " in js
-    assert "PDSV = ['pdash', 'prv', 'psum', 'ptags', 'pcmp']" in vjs and "window.PDS?.render" in vjs
+    assert "PDSV = ['pdash', 'pin', 'prv', 'psum', 'ptags', 'pcmp']" in vjs and "window.PDS?.render" in vjs
     assert '<script src="pds.js"></script>' in Path("app/static/valve/index.html").read_text(encoding="utf-8")
     dash = Path("dashboard/dashboard.html").read_text(encoding="utf-8")
     assert "kind=pds" in dash and "'pdsv'" in dash

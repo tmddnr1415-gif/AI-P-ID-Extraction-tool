@@ -1095,3 +1095,35 @@ table.xgt select.xsimsel { font-size: 11px; height: 18px; max-width: 140px; padd
 table.xgt td.xsimok { background: #e2efda; } table.xgt td.xsim b.xsimv { color: #375623; margin-right: 3px; }
 .xleg i.lg-f, .xleg i.lg-h, .xleg i.lg-w { font-style: normal; padding: 0 6px; border-radius: 4px; margin-left: 6px; }
 .xleg i.lg-f { background: #ddebf7; } .xleg i.lg-h { background: #fce4d6; } .xleg i.lg-w { background: #fff2cc; }
+
+/* valve62 — Excel filter on a grid header · PDS 검토 준비 (이전 / 최신 PDF 넣기 → 목록 → 매칭 → 검토 시작) */
+table.xgt th.xgh1 { position: relative; }
+table.xgt th .xgf { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; line-height: 14px; font-size: 10px;
+  text-align: center; background: #fff; color: #333; border: 1px solid #bbb; border-radius: 2px; cursor: pointer; font-weight: 400; }
+table.xgt th .xgf.on { background: #2f5597; color: #fff; border-color: #2f5597; }
+.xgfbox { position: fixed; z-index: 60; width: 260px; background: #fff; border: 1px solid #b7b7b7; border-radius: 4px; box-shadow: 0 6px 22px rgba(0,0,0,.18); padding: 8px; font-size: 12px; color: #222; }
+.xgfbox .xgfh { font-weight: 700; margin-bottom: 6px; }
+.xgfbox .xgfq { width: 100%; box-sizing: border-box; padding: 4px 6px; margin-bottom: 4px; }
+.xgfbox label { display: block; padding: 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.xgfbox label small { color: #888; } .xgfbox .xgfall { border-bottom: 1px solid #eee; }
+.xgfbox .xgfl { max-height: 240px; overflow: auto; border: 1px solid #eee; margin: 2px 0 6px; }
+.xgfbox .xgfe { color: #999; padding: 6px; }
+.xgfbox .xgfb { display: flex; gap: 6px; justify-content: flex-end; } .xgfbox .xgfb button { padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.xgfbox .xgfb button.pri { background: #2f5597; color: #fff; border: 1px solid #2f5597; border-radius: 3px; }
+.pin2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 900px) { .pin2 { grid-template-columns: 1fr; } }
+.pdrop { border: 2px dashed #9db3d6; border-radius: 10px; background: #f6f9fe; padding: 16px; text-align: center; cursor: pointer; transition: background .15s, border-color .15s; }
+.pdrop.over { background: #e6efff; border-color: #2f5597; }
+.pdrop h3 { margin: 0 0 4px; font-size: 15px; } .pdrop .soft { font-size: 12px; }
+.pdrop.p-old { border-color: #a6a6a6; background: #f7f7f7; } .pdrop.p-old.over { background: #ececec; border-color: #595959; }
+.pfiles { margin-top: 8px; max-height: 260px; overflow: auto; }
+.pfiles table.t td, .pfiles table.t th { padding: 4px 6px; font-size: 12px; }
+.pfiles .pf-err { color: #c00000; } .pfiles .pf-old { color: #2f5597; }
+.pfiles button.xx { border: 0; background: none; cursor: pointer; color: #888; font-size: 13px; }
+.pmatch td select { max-width: 330px; font-size: 12px; }
+.pmatch tr.off td { opacity: .45; } .pmatch .pm-auto { color: #375623; } .pmatch .pm-user { color: #2f5597; font-weight: 700; } .pmatch .pm-none { color: #c00000; }
+.pstart { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+.pstart button.pgo { font-size: 15px; padding: 9px 22px; }
+.pset { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 10px; border-left: 4px solid #2f5597; }
+.pset button.on { background: #2f5597; color: #fff; }
+.plive { font-size: 12px; color: #375623; } .plive.off { color: #999; }
