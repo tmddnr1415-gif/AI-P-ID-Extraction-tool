@@ -97,6 +97,18 @@ async function renderDash() {
 const W = { location: 230, pid_no: 150, line_no: 190, notes: 200, remarks: 230, valve_type: 96, fluid: 110, fluid_state: 70 };
 const fw = k => W[k] || 84;
 const grids = {};
+/* valve63 (user 2026-12-05: '서식 복사 · 셀 색 변경'): the colours painted on a sheet — kept on the server per screen (scope),
+   keyed by the row's own name (PDS · Tag · Row) and the column name, so they stay on the same cell after a filter or a new upload */
+P.mk = {};
+const loadMarks = scope => api('GET', `/projects/${S.pid}/pds/marks?scope=${scope}`).then(j => { P.mk[scope] = j; }, () => { P.mk[scope] ||= { v: 0, m: {} }; });
+const marksOf = scope => ({
+  get(row, col) { return row && row.mk ? (P.mk[scope]?.m || {})[`${row.mk}|${col.label}`] || null : null; },
+  async set(xs) {
+    const M = P.mk[scope] ||= { v: 0, m: {} }, body = {};
+    xs.forEach(({ row, col, s }) => { if (!row?.mk) return; const k = `${row.mk}|${col.label}`; body[k] = s; if (s) M.m[k] = s; else delete M.m[k]; });
+    if (!Object.keys(body).length) { toast('이 줄에는 색을 칠할 수 없습니다', 1); return; }
+    try { const j = await api('PUT', `/projects/${S.pid}/pds/marks`, { scope, set: body }); M.v = j.v; } catch (e) { toast(e.message, 1); }
+  } });
 function grid(id, host, opt) { grids[id]?.destroy(); grids[id] = window.XGrid(host, { key: 'pds.' + id, ...opt }); return grids[id]; }   // key: the viewer's freeze is remembered
 const lvC = l => l ? 'xl-' + l : '';
 // valve51 · 52 (user 2026-11-27: '사이즈 이전 대비 변경되었을 때만 최신 사이즈 변경된 값을 파랑색만, 이전 값은 그대로'):
@@ -214,7 +226,7 @@ async function renderCmp(keep) {                          // keep = after a link
         });
         cells.push({ v: j ? '' : (['New', 'Delete'].includes(i.overall) ? i.overall : i.overall || ''), c: (j ? 'xm ' : '') + (j ? '' : lvC(i.overall)) });
         cells.push({ v: j ? '' : i.note || '', c: 'xnote' + m, t: i.note || '' });
-        rows.push({ cls: j ? (sv ? 'xsusrow' : '') : 'xt', cells });
+        rows.push({ cls: j ? (sv ? 'xsusrow' : '') : 'xt', cells, mk: `${i._doc || C.doc_no}|${i.tag}|${sv ? '의심 ' + sv.tag : rowLab}` });
       });
     });
     $('[data-cnt]', el).textContent = `Tag ${items.length}개 · ${rows.length}줄`;
@@ -233,7 +245,8 @@ async function renderCmp(keep) {                          // keep = after a link
       toast(`${nt} ↔ ${ot} : 변경 의심 아님으로 기록`); renderCmp(true); }
     catch (e) { toast(e.message, 1); } };
   const first = view();
-  const g = grid('cmp', $('[data-grid]', el), { cols: first.cols, rows: first.rows, freeze: one ? 3 : 4, key: one ? 'pds.cmp' : 'pds.cmpN',
+  await loadMarks('cmp');
+  const g = grid('cmp', $('[data-grid]', el), { cols: first.cols, rows: first.rows, freeze: one ? 3 : 4, key: one ? 'pds.cmp' : 'pds.cmpN', marks: marksOf('cmp'),
     onAction(t, e) { if (t.matches('select.xlink') && e.type === 'change' && t.value) setLink(t.dataset.new, t.value);
       else if (t.matches('[data-unl]') && e.type === 'click') setLink(t.dataset.unl, '');
       else if (t.matches('[data-ok]') && e.type === 'click') setLink(t.dataset.ok, t.dataset.old);
@@ -321,6 +334,9 @@ function live(path) {
     try {
       const r = await fetch('/api/valve' + path, { headers: P.etag ? { 'If-None-Match': P.etag } : {} });
       if (r.status === 200 && r.headers.get('etag') !== P.etag) { renderReview(true); return; }
+      const v = P.mk.prv?.v;                                  // valve63: colours painted elsewhere — only the cells redraw
+      await loadMarks('prv');
+      if (P.mk.prv?.v !== v) grids.prv?.redraw();
       mark();
     } catch (_) { const b = $('#v-prv [data-live]'); if (b) { b.textContent = '○ 서버 연결 끊김'; b.classList.add('off'); } }
   }, 5000);
@@ -329,7 +345,7 @@ function live(path) {
 async function renderReview(keep) {
   const el = $('#v-prv'), at = keep && grids.prv ? grids.prv.getScroll() : null;
   const done = loading(el, '최종 검토 (PR Review)');
-  const set = await api('GET', `/projects/${S.pid}/pds/set`).catch(() => ({ pairs: [] }));
+  const [set] = await Promise.all([api('GET', `/projects/${S.pid}/pds/set`).catch(() => ({ pairs: [] })), loadMarks('prv')]);
   P.hasSet = !!(set.pairs || []).length;
   const path = `/projects/${S.pid}/pds/review?${selQ()}`;
   const [sm, R0] = await Promise.all([getSum(true), api('GET', path, undefined, true).then(r => { P.etag = r.headers.get('etag'); return r.json(); })]).finally(done);
@@ -464,7 +480,7 @@ async function renderReview(keep) {
           cells.push({ v, c: (red ? 'xr' : '') + (v === 'HOLD' ? ' xhold' : ''), t: red ? `${lab[k]}: 이전 ${i.prev?.[k] ?? ''} → ${kind} ${v}` : v });
         });
         cells.push({ v: kind === '사유' ? reason : '', c: 'xnote', t: reason });
-        rows.push({ cls: [j ? '' : 'xt', kind === '최종' ? (i.final === 'New (HOLD)' ? 'pr-hold' : 'pr-fin') : kind === '사유' ? 'pr-why' : ''].join(' '), cells });
+        rows.push({ cls: [j ? '' : 'xt', kind === '최종' ? (i.final === 'New (HOLD)' ? 'pr-hold' : 'pr-fin') : kind === '사유' ? 'pr-why' : ''].join(' '), cells, mk: `${d.doc_no}|${i.tag}|${kind}` });
       });
     });
     const nf = Object.keys(P.cf).length;
@@ -472,7 +488,7 @@ async function renderReview(keep) {
     $('[data-cfx]', el)?.addEventListener('click', () => { P.cf = {}; fresh = true; view(); });
     $$('[data-fs]', el).forEach(b => b.classList.toggle('on', b.dataset.fs === P.fs));
     if (!fresh && grids.prv && grids.prv._k === keys.join()) grids.prv.setRows(rows);
-    else { grid('prv', $('[data-grid]', el), { cols, rows, freeze: many ? 7 : 6, onAction, filter }); grids.prv._k = keys.join(); }
+    else { grid('prv', $('[data-grid]', el), { cols, rows, freeze: many ? 7 : 6, onAction, filter, marks: marksOf('prv') }); grids.prv._k = keys.join(); }
     fresh = false;
   };
   view();

@@ -6,6 +6,9 @@
  *   g.setRows(rows) · g.setCols(cols, rows) · g.destroy()
  *   valve62 — an Excel filter: a column with  f: true  shows ▾ in its header; opt.filter = { values(j) → [[value, count]],
  *   get(j) → Set | null, set(j, Set | null) } — the page decides what a row group is and redraws (setRows).
+ *   valve63 — cell colours: opt.marks = { get(row, col) → {bg, fg, b} | null, set([{row, col, s}]) } (the page keeps and saves them):
+ *   the bar's 채우기 · 글자색 · 굵게 · 지우기 act on the selection, 🖌 서식 복사 takes the active cell's look (what it shows)
+ *   and gives it to the next cells chosen (double click = keep painting until Esc).
  *
  * Every cell lives: click selects (green frame), drag / Shift+click selects a range, arrows · Tab · Enter · PgUp/PgDn ·
  * Home/End · Ctrl+Home/End move, Ctrl+A selects all, Ctrl+C copies the range as tab-separated text (paste into Excel),
@@ -25,6 +28,9 @@ function XGrid(host, opt) {
   const G = { cols: opt.cols, rows: opt.rows || [], freeze: Math.min(saved ?? opt.freeze ?? 0, opt.cols.length), rowH: opt.rowH || 21, sel: null, act: null, drag: false, raf: 0, win: [-1, -1] };
   host.classList.add('xgw');
   host.innerHTML = `<div class="xgbar"><input class="xgname" readonly value=""><span class="xgfxi">fx</span><div class="xgfx"></div>
+      ${opt.marks ? `<span class="xgfmt"><button class="xgpaint" title="서식 복사 — 고른 셀의 색을 다음에 고르는(끄는) 셀에 · 두 번 누르면 여러 번 (Esc 로 끝)">🖌 서식 복사</button>
+        <button class="xgfill" data-pal="bg" title="채우기 색 — 고른 셀들의 배경"><span class="xgsw" data-sw="bg"></span>채우기 ▾</button><button class="xgfg" data-pal="fg" title="글자 색"><span class="xgsw" data-sw="fg"></span>글자색 ▾</button>
+        <button class="xgbold" title="굵게 (고른 셀)"><b>B</b></button><button class="xgerase" title="고른 셀의 색 · 굵게 지우기">⌫ 색 지우기</button></span>` : ''}
       <span class="xgnav"><span class="xgfzt">열 고정</span><select class="xgfreeze" title="이 열까지 왼쪽에 고정 — 나머지 열이 그 오른쪽에서 좌우로 움직입니다 (Excel 의 틀 고정)"></select>
         <button class="xgfzb" title="고른 셀의 열까지 고정 (다시 누르면 해제)">❄</button><button class="xgl1" title="왼쪽으로 한 화면 (Alt+PgUp · Shift+휠)">◀</button><select class="xgjump" title="열로 가기"></select><button class="xgr1" title="오른쪽으로 한 화면 (Alt+PgDn · Shift+휠)">▶</button></span></div>
     <div class="xgs" tabindex="0"><table class="xgt"><colgroup></colgroup><thead></thead><tbody></tbody></table></div>`;
@@ -73,7 +79,9 @@ function XGrid(host, opt) {
         const j = idx[x];
         if (x === G.freeze) h += pre;
         const C = cells[j] || {};
-        h += `<td data-c="${j}" class="${C.c || ''}${on && j >= cs && j <= ce ? ' xsel' : ''}${ac && ac.r === r && ac.c === j ? ' xact' : ''}${fzs[j]}">${C.h ?? esc(C.v)}</td>`;
+        const mk = opt.marks && opt.marks.get(R, G.cols[j]);
+        const ms = mk ? `${mk.bg ? `background:#${mk.bg};` : ''}${mk.fg ? `color:#${mk.fg};` : ''}${mk.b ? 'font-weight:700;' : ''}` : '';
+        h += `<td data-c="${j}" class="${C.c || ''}${mk ? ' xmk' : ''}${on && j >= cs && j <= ce ? ' xsel' : ''}${ac && ac.r === r && ac.c === j ? ' xact' : ''}${fzs[j]}${ms ? (fzs[j] ? ';' : '" style="') + ms : ''}">${C.h ?? esc(C.v)}</td>`;
       }
       if (idx.length === G.freeze) h += pre;
       out.push(h + post + '</tr>');
@@ -155,6 +163,62 @@ function XGrid(host, opt) {
   jump.onchange = () => { const j = +jump.value; if (jump.value !== '') { sc.scrollLeft = Math.max(0, G.L[j] - G.L[G.freeze]);
     if (G.rows.length) { const r = G.act ? G.act.r : Math.floor(sc.scrollTop / G.rowH); G.sel = { r0: r, c0: j, r1: r, c1: j }; G.act = { r, c: j }; draw(true); status(); } }
     jump.value = ''; sc.focus({ preventScroll: true }); };
+  // valve63: colours — the selection's cells, the palette, the format painter
+  const PAL = { bg: ['FFFF00', 'FFF2CC', 'FCE4D6', 'F8CBAD', 'FFC7CE', 'E2EFDA', 'C6EFCE', 'DDEBF7', 'BDD7EE', 'E4DFEC', 'D9D9D9', 'FFFFFF'],
+    fg: ['C00000', 'FF0000', 'ED7D31', '00B050', '375623', '0070C0', '2F5597', '7030A0', '7F7F7F', '000000'] };
+  const last = { bg: 'FFFF00', fg: 'C00000' };
+  const cellsSel = () => { const s = G.sel || (G.act && { r0: G.act.r, r1: G.act.r, c0: G.act.c, c1: G.act.c }); if (!s) return [];
+    const out = []; for (let r = Math.min(s.r0, s.r1); r <= Math.max(s.r0, s.r1); r++) for (let c = Math.min(s.c0, s.c1); c <= Math.max(s.c0, s.c1); c++) out.push({ r, c });
+    return out; };
+  function mark(fn) {
+    const xs = cellsSel();
+    if (!xs.length) { fx.textContent = '먼저 셀을 고르세요 (누르기 · 끌기 · Shift)'; return; }
+    if (xs.length > 20000) { fx.textContent = `한 번에 ${xs.length}칸은 너무 많습니다 — 2만 칸 이하로 골라 주세요`; return; }
+    opt.marks.set(xs.map(x => { const s = fn({ ...(opt.marks.get(G.rows[x.r], G.cols[x.c]) || {}) }); return { row: G.rows[x.r], col: G.cols[x.c], s: s && (s.bg || s.fg || s.b) ? s : null }; }));
+    draw(true);
+  }
+  const hex = c => { const m = String(c).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/); if (!m || m[4] === '0') return '';
+    return [m[1], m[2], m[3]].map(v => (+v).toString(16).padStart(2, '0')).join('').toUpperCase(); };
+  function lookOf(r, c) {                                      // what the cell shows: the user's colour, else the sheet's own
+    const own = opt.marks.get(G.rows[r], G.cols[c]); if (own) return { ...own };
+    const td = tb.querySelector(`tr[data-r="${r}"] td[data-c="${c}"]`); if (!td) return {};
+    const had = ['xsel', 'xact'].filter(k => td.classList.contains(k)); td.classList.remove(...had);   // not the selection's own tint
+    const cs = getComputedStyle(td), base = getComputedStyle(tb), bg = hex(cs.backgroundColor) || hex(getComputedStyle(td.parentElement).backgroundColor), fg = hex(cs.color);
+    td.classList.add(...had);
+    const o = {}; if (bg && bg !== 'FFFFFF') o.bg = bg; if (fg && fg !== hex(base.color)) o.fg = fg; if (+cs.fontWeight >= 600 && +base.fontWeight < 600) o.b = 1;
+    return o;
+  }
+  const pb = host.querySelector('.xgpaint');
+  function setPaint(p) { G.pnt = p; pb?.classList.toggle('on', !!p); host.classList.toggle('xgpainting', !!p);
+    if (p) fx.textContent = `서식 복사: ${p.s.bg ? '배경 #' + p.s.bg + ' ' : ''}${p.s.fg ? '글자 #' + p.s.fg + ' ' : ''}${p.s.b ? '굵게 ' : ''}${!p.s.bg && !p.s.fg && !p.s.b ? '(색 없음) ' : ''}— 칠할 셀을 누르거나 끄세요${p.keep ? ' · Esc 로 끝' : ''}`; }
+  function paintSel() { const st = G.pnt.s; mark(() => ({ ...st })); if (!G.pnt.keep) setPaint(null); }
+  function palette(kind, at) {
+    closeF();
+    fbox = document.createElement('div'); fbox.className = 'xgfbox xgpal'; fbox.dataset.j = 'pal-' + kind;
+    const r = at.getBoundingClientRect(); fbox.style.left = Math.min(innerWidth - 240, r.left) + 'px'; fbox.style.top = (r.bottom + 2) + 'px';
+    fbox.innerHTML = `<div class="xgfh">${kind === 'bg' ? '채우기 색' : '글자 색'}</div><div class="xgsws">${PAL[kind].map(c => `<button data-c="${c}" title="#${c}" style="background:#${c}${kind === 'fg' ? ';color:#fff' : ''}">${kind === 'fg' ? 'A' : ''}</button>`).join('')}</div>
+      <div class="xgfb"><input type="color" value="#${last[kind]}" title="다른 색"><button data-none>${kind === 'bg' ? '채우기 없음' : '기본 글자색'}</button></div>`;
+    const use = c => { last[kind] = c; host.querySelector(`[data-sw="${kind}"]`).style.background = '#' + c; mark(s => { if (c) s[kind] = c; else delete s[kind]; return s; }); closeF(); };
+    fbox.querySelectorAll('[data-c]').forEach(b => b.onclick = () => use(b.dataset.c));
+    fbox.querySelector('[data-none]').onclick = () => use('');
+    fbox.querySelector('input[type=color]').onchange = e => use(e.target.value.slice(1).toUpperCase());
+    document.body.append(fbox); addEventListener('mousedown', outF, true);
+  }
+  if (opt.marks) {
+    host.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => palette(b.dataset.pal, b));
+    host.querySelectorAll('[data-sw]').forEach(sw => { sw.style.background = '#' + last[sw.dataset.sw]; });
+    host.querySelector('.xgbold').onclick = () => { const xs = cellsSel(); const on = xs.length && xs.every(x => (opt.marks.get(G.rows[x.r], G.cols[x.c]) || {}).b); mark(s => { if (on) delete s.b; else s.b = 1; return s; }); };
+    host.querySelector('.xgerase').onclick = () => mark(() => null);
+    let clk = 0;
+    pb.onclick = () => {                                        // one click: once · a second click within 0.4 s: keep painting
+      const now = Date.now();
+      if (G.pnt && now - clk < 400) { setPaint({ ...G.pnt, keep: true }); clk = 0; return; }
+      clk = now;
+      if (G.pnt) { setPaint(null); return; }
+      if (!G.act) { fx.textContent = '서식을 가져올 셀을 먼저 누르세요'; return; }
+      setPaint({ s: lookOf(G.act.r, G.act.c), keep: false }); sc.focus({ preventScroll: true });
+    };
+  }
   // valve62: the filter box under a header — search · (모두) · one box per value · 확인 / 지우기
   let fbox = null;
   const closeF = () => { if (fbox) { fbox.remove(); fbox = null; removeEventListener('mousedown', outF, true); } };
@@ -206,7 +270,7 @@ function XGrid(host, opt) {
     select(p.r, p.c, e.shiftKey); G.drag = true;
   });
   sc.addEventListener('mousemove', e => { if (!G.drag) return; const p = cellOf(e); if (p && G.sel && (p.r !== G.sel.r1 || p.c !== G.sel.c1)) { G.sel = { ...G.sel, r1: p.r, c1: p.c }; draw(true); status(); } });
-  const up = () => { G.drag = false; };
+  const up = () => { const was = G.drag; G.drag = false; if (was && G.pnt) paintSel(); };
   addEventListener('mouseup', up);
   function selectAll() { if (!G.rows.length) return; G.sel = { r0: 0, c0: 0, r1: G.rows.length - 1, c1: G.cols.length - 1 }; G.act = G.act || { r: 0, c: 0 }; draw(true); status(); sc.focus(); }
   sc.addEventListener('keydown', e => {
@@ -226,6 +290,7 @@ function XGrid(host, opt) {
       select(a.r + (e.shiftKey ? -1 : 1), a.c); return; }
     if (k === 'Home') { e.preventDefault(); select(ctrl ? 0 : a.r, 0, e.shiftKey); return; }
     if (k === 'End') { e.preventDefault(); select(ctrl ? G.rows.length - 1 : a.r, G.cols.length - 1, e.shiftKey); return; }
+    if (k === 'Escape' && G.pnt) { setPaint(null); fx.textContent = ''; return; }
     if (k === 'Escape') { G.sel = null; G.act = null; draw(true); status(); }
   });
   if (opt.onAction) { host.addEventListener('click', e => { const t = live(e); if (t && host.contains(t)) opt.onAction(t, e); });
@@ -239,7 +304,7 @@ function XGrid(host, opt) {
     setCols(cols, rows, freeze) { G.cols = cols; if (freeze != null) G.freeze = freeze; G.freeze = Math.min(G.freeze, cols.length); if (rows) G.rows = rows; G.sel = null; G.act = null; head(); fillJump(); size(); draw(true); status(); },
     get rows() { return G.rows; }, focus() { sc.focus(); },
     getScroll() { return [sc.scrollTop, sc.scrollLeft]; }, setScroll(t, l) { sc.scrollTop = t; sc.scrollLeft = l; draw(true); },
-    refreshHead() { head(); draw(true); },
+    refreshHead() { head(); draw(true); }, redraw() { draw(true); },
     destroy() { closeF(); ro.disconnect(); removeEventListener('mouseup', up); if (G.raf) cancelAnimationFrame(G.raf); host.innerHTML = ''; },
   };
 }

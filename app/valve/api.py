@@ -843,7 +843,7 @@ def _rules_fingerprint() -> str:
 
 
 _RULES_FP = _rules_fingerprint()
-VERSION = "valve62"                       # shown in Settings › 정보 and the footer; bump with every package
+VERSION = "valve63"                       # shown in Settings › 정보 and the footer; bump with every package
 
 
 @router.get("/api/valve/version")
@@ -1625,6 +1625,62 @@ async def pds_set_put(pid: int, request: Request):
         con.close()
 
 
+_MKHEX = re.compile(r"^[0-9A-Fa-f]{6}$")
+
+
+def _pds_marks(con, pid, scope: str) -> dict:
+    """valve63: the cell colours the user painted on a PDS sheet ({v, m: {row key|column: {bg, fg, b}}})."""
+    r = store.one(con, "SELECT value FROM project_setting WHERE project_id=? AND key=?", ref_pid(con, pid), f"pds.marks.{scope}")
+    try:
+        return json.loads(r["value"]) if r and r.get("value") else {"v": 0, "m": {}}
+    except ValueError:
+        return {"v": 0, "m": {}}
+
+
+@router.get("/api/valve/projects/{pid}/pds/marks")
+def pds_marks_get(pid: int, scope: str = "prv"):
+    if not re.fullmatch(r"[a-z]{1,10}", scope):
+        return _err("scope 가 잘못됐습니다")
+    con = store.connect()
+    try:
+        return _pds_marks(con, pid, scope)
+    finally:
+        con.close()
+
+
+@router.put("/api/valve/projects/{pid}/pds/marks")
+async def pds_marks_put(pid: int, request: Request):
+    """valve63 (user 2026-12-05: '서식 복사 · 셀 색 변경'): set (style) / clear (null) the colour of cells — {scope, set: {key: style}}.
+    A colour is the reader's mark, not review data: it does not renew the screens' answers (no WRITES bump, no audit) —
+    every window picks it up through its own small version (v)."""
+    b = await request.json()
+    scope = str(b.get("scope") or "prv")
+    if not re.fullmatch(r"[a-z]{1,10}", scope) or not isinstance(b.get("set"), dict) or len(b["set"]) > 20000:
+        return _err("scope · set 이 잘못됐습니다")
+    con = store.connect()
+    try:
+        M = _pds_marks(con, pid, scope)
+        for k, st in b["set"].items():
+            k = str(k)[:300]
+            if not st:
+                M["m"].pop(k, None)
+                continue
+            v = {x: str(st[x]).upper() for x in ("bg", "fg") if st.get(x) and _MKHEX.match(str(st[x]))}
+            if st.get("b"):
+                v["b"] = 1
+            if v:
+                M["m"][k] = v
+            else:
+                M["m"].pop(k, None)
+        M["v"] = int(M.get("v") or 0) + 1
+        con.execute("INSERT OR REPLACE INTO project_setting(project_id, key, value, by, at) VALUES (?,?,?,?,?)",
+                    (ref_pid(con, pid), f"pds.marks.{scope}", json.dumps(M, ensure_ascii=False), _user(request), store.now()))
+        sqlite3.Connection.commit(con)                       # uncounted: a colour does not make the review answer stale
+        return {"v": M["v"], "n": len(M["m"])}
+    finally:
+        con.close()
+
+
 @router.post("/api/valve/projects/{pid}/pds/peek")
 async def pds_peek(pid: int, files: list[UploadFile] = File(...)):
     """valve62: what a PDS PDF is before it is uploaded — its document number · Rev. · title (first pages only, nothing kept),
@@ -1707,7 +1763,7 @@ def _pr_xlsx(pid: int, kind: str, doc_no: str, sel: str):
         docs = _pr_docs(con, pid, doc_no, sel)
         if not docs:
             return None, 0
-        return (prreview.qty_workbook(docs) if kind == "qty" else prreview.compare_workbook(docs)), len(docs)
+        return (prreview.qty_workbook(docs) if kind == "qty" else prreview.compare_workbook(docs, _pds_marks(con, pid, "prv")["m"])), len(docs)
     finally:
         con.close()
 

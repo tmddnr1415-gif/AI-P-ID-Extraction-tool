@@ -1,6 +1,6 @@
 # 인수인계 — "VALVE Datasheet 검토" 세션 (상한 15KB · 목표 12KB 아래 · 덧붙이지 말고 고쳐 쓴다)
 
-## 지금 상태 (2026-12-05 · valve62)
+## 지금 상태 (2026-12-05 · valve63)
 
 - 브랜치 `ccr-efbe7e75-n915ze`. 무엇: P&ID 서버(8000) `/valve/` — 대시보드 **Datasheet** 메뉴의 Valve(Ball · Globe · Butterfly · PSV) ·
   Instrument 14종 · 현황판 · Instrument/IO List · 공통 자료.
@@ -54,7 +54,7 @@
   (route `pdsv`, 권한 runpjt). 공통 자료 화면에 'PDS 분석 열기 →'.
   valve47~49: Rev. 비교 · Tag 목록 = 엑셀 모양 · 노랑 = 최신의 바뀐 칸 · 변경 Summary(`pds/change_summary`) · Tag 변경 사용자 지정(`PUT /pds/links`). 자세히 other_log.
   valve50: PDS 표는 모두 `app/static/valve/xgrid.js`(보이는 줄·열만 그리는 가벼운 시트 · 엑셀식 키 · Ctrl+C · 열 고정, 자세히 other_log).
-  valve55: **(변경 의심 "X")** — New·Delete 중 Location 비슷(작은 말 뺀 단어 60%)·Line Size 같음, 같은 Line/P&ID 점수로 서로 가장 맞는 짝만 · Tag 아래 표시(화면·Excel) · 상태는 그대로 · '이전 Tag 지정' 목록 맨 위 ★ · valve56: 의심 Tag 마다 '변경 의심' 줄(↳ Tag · 그 Tag 의 Process Data · 다른 칸 주황, 화면·Excel) · valve57: 두 번째 근거 '같은 Line 번호+Size · 같은 P&ID'(Location 문구가 바뀐 짝) · 의심 줄에 근거 + ✓ 확정 / ✕ 아님(`pds.links` 의 '!새|이전' 키) · '변경 의심' 칩 · Summary '변경 의심 (미확정)' 줄.
+  valve55: 변경 의심 "X" — New·Delete 중 Location 비슷 · Line Size 같음, 서로 가장 맞는 짝만 표시(상태 그대로, ✓확정/✕아님). 자세히 other_log.
   valve58: **PDS 선택 막대**(모든 PDS 화면: 전체 · 이름 = 그 PDS 만 · 네모 = 여러 개, `P.docs` · 브라우저에 기억) · 표지 제목 `pdsrev.title_of`(READER_V=4) · Rev. 비교는 여러 PDS 를 한 표로(Doc No. 열 · 각자 최신 vs 앞 Rev.).
   valve59: **최종 검토 (PR Review)** 메뉴 `#prv` (`app/valve/prreview.py`) — 같은 PDS 번호의 이전(비교 기준) · 최신 · 최종 Rev. 을 Tag 마다
   이전/최신/최종(/사유) 행으로. 최종 Status = New · Delete(No. 없음) · Changed · Changed (Tag 변경, Rev. 비교의 지정) · No Change · New (HOLD).
@@ -70,6 +70,7 @@
   → 매칭 표(같은 번호 자동 · 이전 · 중간 Rev. 직접 고르기) → 검토 시작 = 새 파일만 업로드(job 에 ids) 후 `PUT /pds/set` → 최종 검토 `sel=set`
   (`_pr_pairs`: 번호 달라도 짝). 최종 검토: 헤더 ▾ Excel 필터(xgrid `opt.filter`) · ⧉ 새 창 · 실시간(같은 브라우저 BroadcastChannel → PDS.changed,
   다른 PC 5초 ETag) · ⇩ Excel 실시간 연결(`pds/review.iqy` → `review.html`, Excel 새로 고침). Compare Excel 끝에 필터용 열 2개.
+  valve63: 셀 색 · 🖌 서식 복사(xgrid `opt.marks`, 최종 검토 · Rev. 비교) → `PUT /pds/marks {scope,set}`(설정 `pds.marks.{scope}`, 키 '문서|Tag|Row|열', WRITES 안 올림 → 답 캐시 유지, 창마다 v 로 갱신). 최종 검토 색은 Compare Excel 같은 칸에.
   남은 것: 실 261129 PDF 의 'Rev 열이 Sr no. 앞' · 파란 검토 글씨 읽기(scratchpad rd.py 방식)는 아직 리더에 안 넣음 — PDF 를 다시 받아 확인 후.
   저장 = 기준 프로젝트 project_setting `pds.links.<문서 번호>` ({새 tag: {old, by, at}}) · `PUT /projects/{pid}/pds/links` · 프로그램은 짝을 추정하지 않음. PDS 는 여기서 올려도 공통 자료와 같은 곳(기준 프로젝트)에 보관. 검토는 이제 **문서 번호마다 최신 Rev.** 을 합쳐 씀
   (`api._process_for` — 98 · 999 · 315 동시). PDS 표 읽기: 칸마다 끊긴 세로 괘선 이어 붙임 · 가로 괘선으로 줄 나눔(`process._rebox`, `READER_V=2` → 예전 읽음은 자동 다시 읽기).

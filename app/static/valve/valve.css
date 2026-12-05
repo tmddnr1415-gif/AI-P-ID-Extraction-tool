@@ -1127,3 +1127,14 @@ table.xgt th .xgf.on { background: #2f5597; color: #fff; border-color: #2f5597; 
 .pset { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 10px; border-left: 4px solid #2f5597; }
 .pset button.on { background: #2f5597; color: #fff; }
 .plive { font-size: 12px; color: #375623; } .plive.off { color: #999; }
+
+/* valve63 — cell colours · format painter on the PDS sheets */
+.xgfmt { display: inline-flex; gap: 3px; align-items: center; margin-right: 8px; }
+.xgfmt button { font-size: 11px; height: 22px; padding: 0 7px; border: 1px solid #c9c9c9; background: #fff; border-radius: 3px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.xgfmt button.on { background: #fff2cc; border-color: #bf8f00; box-shadow: inset 0 0 0 1px #bf8f00; }
+.xgfmt .xgsw { display: inline-block; width: 12px; height: 12px; border: 1px solid #999; }
+.xgw.xgpainting table.xgt td { cursor: copy; }
+.xgpal { width: 226px; } .xgpal .xgsws { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 4px 0 8px; }
+.xgpal .xgsws button { height: 26px; border: 1px solid #aaa; border-radius: 3px; cursor: pointer; font-weight: 700; }
+.xgpal .xgsws button:hover { outline: 2px solid #2f5597; }
+.xgpal input[type=color] { width: 36px; height: 24px; padding: 0; border: 1px solid #aaa; }
