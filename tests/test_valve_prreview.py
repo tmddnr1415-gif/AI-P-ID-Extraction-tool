@@ -361,3 +361,14 @@ def test_valve65_undo_filter_sort_delete_wiring():
               "data-delall", "data-delrev", "/restore", "pd2"):
         assert w in js, w
     assert "passF" not in js and "P.cf" not in js
+
+
+def test_valve66_tone_follows_dashboard():
+    """valve66 (user 2026-12-05: '세션 1-7 의 UI UX 톤앤매너 참조'): the shell's (dashboard homeTone) navy · accent tokens,
+    and the grid keeps its Excel colours."""
+    from pathlib import Path
+    css = (Path(__file__).resolve().parents[1] / "app" / "static" / "valve" / "valve.css").read_text(encoding="utf-8")
+    tone = css.split("valve66 · 톤 맞춤")[1]
+    for w in ("--navy: #1c1a5e", "--blue: #4f4ce0", "--bg: #f3f4fb", "border-radius: 18px", "prefers-reduced-motion"):
+        assert w in tone, w
+    assert "table.xgt td" not in tone and ".xc" not in tone          # cell colours of the sheets are not touched
