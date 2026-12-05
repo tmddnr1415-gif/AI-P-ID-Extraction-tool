@@ -61,9 +61,7 @@
   HOLD = 최종 Rev. 본문·주석상자의 '<Tag> is missing' (process `READER_V 5` · `missing`) — 값 HOLD, 유사 Tag 는 참고만.
   API `GET /pds/review?doc_no=&sel={doc:[이전,최신|0,최종]}` · `GET /pds_review.xlsx?kind=compare|qty`. Excel = v9 양식 Compare(Summary Ball/Butterfly)
   · Q'ty 양식(A..I 이전 표 · L..W 이전 목록 · Y..AJ 최종 표 · AM..AY 최종 목록, COUNTIFS). Rating = Pipe Class 첫 글자(1/3/6/9/X), 그 밖 빈칸.
-  valve60 (속도): 예열 첫 단계 'pds' = 모든 PDS Rev. 을 한 번(잠금 `_PDS_LOCK`, 진행 `_PDS_PROG` → `GET /pds/progress`, 화면 위 'PDS 읽는 중 n/N'),
-  마지막 단계 'pds-view' = summary · review · change_summary 답을 `_cached` 로(쓰기 전까지 재사용 · ETag 304). `_pr_docs` 는 `_PR_MEMO`.
-  Excel 은 셀 모양을 한 번 만들어 복사(`style`/`look`). 30문서×3Rev.×500Tag: 첫 열기 ~170s→1.9s(예열 116s 뒤) · 다시 0.6s · Compare 281→43s.
+  valve60 (속도): 예열 'pds' 단계가 PDS 를 한 번 읽음(`GET /pds/progress`) · 'pds-view' 가 답을 `_cached`(ETag) · `_PR_MEMO` · Excel 모양 캐시.
   valve61 (사용자 '유사태그 · 확정 선택'): 최종 검토 최종 행 — New 는 '이전 Tag 지정…'(기존 PUT /pds/links, ★변경 의심 먼저) · Tag 변경 ✕ 해제 ·
   New/HOLD 유사 Tag 후보 5개 고르기 · ✓ 확정 → `PUT /pds/sim {doc_no,tag,sim}`(빈값=자동), 설정 `pds.sim.{doc}`. Excel 검토 의견 '(사용자 확정 · 누가 날짜)'.
   valve62 (사용자 '비교 검토 UI'): 메뉴 '비교 검토 준비'(#pin) — 이전 · 최신 PDF 넣는 곳 둘 → 목록(`POST /pds/peek` 앞 3쪽만 · 저장 안 함 · 같은 바이트면 기존 id)
