@@ -1170,6 +1170,20 @@
    "head": "8c64a2e2",
    "replaces": "2_DASHBOARD_update_v18.76_from_v18.66_2026-11-27.zip",
    "note": "v18.77 유닛분장 부드럽게 · v18.78 PDS 분석 메뉴"
+  },
+  {
+   "file": "②",
+   "name": "1_PID_dev+ops_hotfix154_2026-12-05.zip",
+   "made": "2026-12-05 ②",
+   "path": "company-pc-update/2026-12-05b/",
+   "sha256": "89f1d3db99ba1cd3f90dce8303fde14844e0a51dbb192adb85e2b25413032a6f",
+   "applied": "",
+   "integration_head": "4def03d0",
+   "tips": {
+    "S6": "3b61e922"
+   },
+   "replaces": "1_PID_dev+ops_hotfix153_2026-12-05.zip",
+   "note": "153 + S6 valve62~64 비교 검토 준비 · 필터 · 실시간 · 셀 색 · 파일 안 TITLE NO./REV."
   }
  ]
 }
