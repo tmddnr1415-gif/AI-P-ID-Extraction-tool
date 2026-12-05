@@ -258,7 +258,10 @@ FILL_ROW = {"최종": "DDEBF7", "사유": "FFF2CC"}
 FILL_FINAL = {F_NEW: "C6E0B4", F_DEL: "D9D9D9", F_CHG: "FFF2CC", F_REN: "F8CBAD", F_SAME: "", F_HOLD: "FCE4D6"}
 
 
-def compare_workbook(docs: list[dict]) -> bytes:
+SCREEN = {"비고": "비고 / 사유"}                                   # Excel head → the 최종 검토 screen column (valve63 colours)
+
+
+def compare_workbook(docs: list[dict], marks: dict | None = None) -> bytes:
     """docs: [{doc_no, area, title, revs: [이전, 최신, 최종 Rev. names], review: review(...)}] → the v9-layout workbook."""
     from openpyxl import Workbook
     from openpyxl.utils import get_column_letter
@@ -352,6 +355,15 @@ def compare_workbook(docs: list[dict]) -> bytes:
                     style(ws.cell(r, c), ("c", red, kind == "최종" and c == 3, gone, gone and c == 4, row_fill, wrap) + edge)
                 for c, v in ((last + 1, x["final"]), (last + 2, x["tag"])):   # valve62: a filter by status · tag keeps the whole item
                     style(ws.cell(r, c, v), ("c", False, False, False, False, "", False) + edge)
+                if marks:                                            # valve63: the colours painted on the 최종 검토 screen
+                    for c in range(3, last + 1):
+                        mk = marks.get(f"{d['doc_no']}|{x['tag']}|{kind}|{SCREEN.get(head[c - 1], head[c - 1])}")
+                        if mk:
+                            cell = ws.cell(r, c)
+                            if mk.get("bg"):
+                                cell.fill = fill(mk["bg"])
+                            if mk.get("fg") or mk.get("b"):
+                                cell.font = f(bold=bool(mk.get("b")) or bool(cell.font.b), color=mk.get("fg") or (cell.font.color.rgb[-6:] if cell.font.color and isinstance(cell.font.color.rgb, str) else None), strike=cell.font.strike)
                 if kind == "사유":
                     ws.row_dimensions[r].height = 15 * max(1, min(4, len(reason) // 40 + 1))
                 r += 1

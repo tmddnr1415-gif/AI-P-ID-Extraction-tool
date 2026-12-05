@@ -229,6 +229,45 @@ def test_review_set_peek_and_live_table(tmp_path, monkeypatch):
     assert c.put(f"/api/valve/projects/{pid}/pds/set", json={"pairs": []}).json()["pairs"] == []
 
 
+def test_cell_colours_are_kept_and_go_to_excel(tmp_path, monkeypatch):
+    """valve63 (user 2026-12-05: '서식 복사 · 셀 색 변경'): painted cells — saved per screen, not a review change (same ETag),
+    and the 최종 검토 colours land on the same cells of the PDS Compare Excel."""
+    monkeypatch.setenv("PID_DATA_DIR", str(tmp_path / "data"))
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.valve import api
+    app = FastAPI()
+    app.include_router(api.router)
+    c = TestClient(app)
+    pid = c.post("/api/valve/projects", json={"name": "PR MARK T"}).json()["id"]
+    for name, data in ((f"{DN}_B.pdf", _pds(OLD, "B")), (f"{DN}_0.pdf", _pds(NEW, "0", extra=True))):
+        j = c.post(f"/api/valve/projects/{pid}/upload", data={"kind": "process"}, files=[("files", (name, data, "application/pdf"))]).json()
+        for _ in range(400):
+            if c.get(f"/api/valve/jobs/{j['id']}").json()["status"] == "done":
+                break
+            time.sleep(0.05)
+    for _ in range(400):
+        if not api._WARMING and not api._WARM_QUEUE:
+            break
+        time.sleep(0.05)
+    et = c.get(f"/api/valve/projects/{pid}/pds/review").headers["etag"]
+    k = f"{DN}|77XV001|최종|Valve Size"
+    r = c.put(f"/api/valve/projects/{pid}/pds/marks", json={"scope": "prv", "set": {k: {"bg": "ffff00", "fg": "C00000", "b": True},
+                                                                               f"{DN}|77XV001|최종|Tag": {"bg": "zz"}}}).json()
+    assert r == {"v": 1, "n": 1}                                                      # a bad colour is dropped
+    assert c.get(f"/api/valve/projects/{pid}/pds/marks", params={"scope": "prv"}).json()["m"] == {k: {"bg": "FFFF00", "fg": "C00000", "b": 1}}
+    assert c.get(f"/api/valve/projects/{pid}/pds/review", headers={"if-none-match": et}).status_code == 304
+    assert c.get(f"/api/valve/projects/{pid}/pds/marks", params={"scope": "../x"}).status_code == 400
+    ws = openpyxl.load_workbook(io.BytesIO(c.get(f"/api/valve/projects/{pid}/pds_review.xlsx").content)).worksheets[1]
+    vs = next(cc for cc in range(1, ws.max_column + 1) if ws.cell(4, cc).value == "Valve Size")
+    row = next(rr for rr in range(5, ws.max_row + 1) if ws.cell(rr, 9).value == "최종" and ws.cell(rr, 4).value == "77XV001")
+    x = ws.cell(row, vs)
+    assert x.fill.fgColor.rgb.endswith("FFFF00") and x.font.color.rgb.endswith("C00000") and x.font.b
+    assert not ws.cell(row - 1, vs).fill.fgColor.rgb.endswith("FFFF00")
+    c.put(f"/api/valve/projects/{pid}/pds/marks", json={"scope": "prv", "set": {k: None}})
+    assert c.get(f"/api/valve/projects/{pid}/pds/marks").json()["m"] == {}
+
+
 def test_review_page_is_wired():
     from pathlib import Path
     js = Path("app/static/valve/pds.js").read_text(encoding="utf-8")
@@ -236,5 +275,6 @@ def test_review_page_is_wired():
     assert "['pin', '⇪', '비교 검토 준비']" in js and "pds/peek" in js and "data-drop" in js and "sel=set" in js and "review.iqy" in js and "data-pop" in js
     x = Path("app/static/valve/xgrid.js").read_text(encoding="utf-8")
     assert "openFilter" in x and "opt.filter" in x
+    assert "xgpaint" in x and "opt.marks" in x and "marksOf('prv')" in js and "marksOf('cmp')" in js      # valve63
     assert "pds/${path}" in js and "select.xsimsel" in js and "data-simok" in js and "onAction }" in js   # valve61
     assert "'prv'" in Path("app/static/valve/valve.js").read_text(encoding="utf-8")
