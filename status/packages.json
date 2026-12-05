@@ -1158,6 +1158,18 @@
    },
    "replaces": "1_PID_dev+ops_hotfix152_2026-11-29.zip",
    "note": "152 + S6 valve59~61 PDS 최종 검토 · 속도 · 사용자 확정"
+  },
+  {
+   "file": "①",
+   "name": "2_DASHBOARD_update_v18.78_from_v18.66_2026-12-05.zip",
+   "made": "2026-12-05",
+   "path": "company-pc-update/2026-12-05/",
+   "sha256": "1583e64aae05a2676ecd4c0de25e270b115624ecb261540c05bd7514ed887f5e",
+   "applied": "",
+   "base": "c4f95be4 (v18.66)",
+   "head": "8c64a2e2",
+   "replaces": "2_DASHBOARD_update_v18.76_from_v18.66_2026-11-27.zip",
+   "note": "v18.77 유닛분장 부드럽게 · v18.78 PDS 분석 메뉴"
   }
  ]
 }
