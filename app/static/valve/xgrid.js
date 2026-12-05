@@ -4,8 +4,8 @@
  *   cols : [{ label, w }]                       rows : [{ cls, cells: [{ v, h, c, t }] }]
  *          v = text (copied · shown) · h = HTML instead of v (a link, a select) · c = cell class · t = the formula-bar text
  *   g.setRows(rows) · g.setCols(cols, rows) · g.destroy()
- *   valve62 — an Excel filter: a column with  f: true  shows ▾ in its header; opt.filter = { values(j) → [[value, count]],
- *   get(j) → Set | null, set(j, Set | null) } — the page decides what a row group is and redraws (setRows).
+ *   valve65 — every column filters · sorts by itself (▾ on the header · the right-button menu); rows sharing  g  stay together
+ *   and show when any of them holds a chosen value; opt.key keeps the filter · sort while the page lives; opt.nofilter = off.
  *   valve63 — cell colours: opt.marks = { get(row, col) → {bg, fg, b} | null, set([{row, col, s}]) } (the page keeps and saves them):
  *   the bar's 채우기 · 글자색 · 굵게 · 지우기 act on the selection, 🖌 서식 복사 takes the active cell's look (what it shows)
  *   and gives it to the next cells chosen (double click = keep painting until Esc).
@@ -21,21 +21,54 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const letter = j => { let x = j + 1, t = ''; while (x) { x--; t = String.fromCharCode(65 + x % 26) + t; x = Math.floor(x / 26); } return t; };
 const GUT = 40;                                                // row-number column
 
+const MEM = new Map();                                       // valve65: each grid's filter · sort, kept while the page lives (opt.key)
+const CMP = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' }).compare;
 function XGrid(host, opt) {
   // valve54 (user 2026-11-27: '열 고정 기능과 고정된 열을 기준으로 좌우 이동'): the viewer's own freeze, remembered per grid
   const FK = opt.key ? `xgrid.freeze.${opt.key}` : '';
   const saved = (() => { try { const v = FK && localStorage.getItem(FK); return v == null || v === '' ? null : +v; } catch (_) { return null; } })();
-  const G = { cols: opt.cols, rows: opt.rows || [], freeze: Math.min(saved ?? opt.freeze ?? 0, opt.cols.length), rowH: opt.rowH || 21, sel: null, act: null, drag: false, raf: 0, win: [-1, -1] };
+  const G = { cols: opt.cols, all: opt.rows || [], rows: opt.rows || [], freeze: Math.min(saved ?? opt.freeze ?? 0, opt.cols.length), rowH: opt.rowH || 21, sel: null, act: null, drag: false, raf: 0, win: [-1, -1] };
   host.classList.add('xgw');
   host.innerHTML = `<div class="xgbar"><input class="xgname" readonly value=""><span class="xgfxi">fx</span><div class="xgfx"></div>
       ${opt.marks ? `<span class="xgfmt"><button class="xgpaint" title="서식 복사 — 고른 셀의 색을 다음에 고르는(끄는) 셀에 · 두 번 누르면 여러 번 (Esc 로 끝)">🖌 서식 복사</button>
         <button class="xgfill" data-pal="bg" title="채우기 색 — 고른 셀들의 배경"><span class="xgsw" data-sw="bg"></span>채우기 ▾</button><button class="xgfg" data-pal="fg" title="글자 색"><span class="xgsw" data-sw="fg"></span>글자색 ▾</button>
         <button class="xgbold" title="굵게 (고른 셀)"><b>B</b></button><button class="xgerase" title="고른 셀의 색 · 굵게 지우기">⌫ 색 지우기</button></span>` : ''}
-      <span class="xgnav"><span class="xgfzt">열 고정</span><select class="xgfreeze" title="이 열까지 왼쪽에 고정 — 나머지 열이 그 오른쪽에서 좌우로 움직입니다 (Excel 의 틀 고정)"></select>
+      <span class="xgcnt"></span><span class="xgnav"><span class="xgfzt">열 고정</span><select class="xgfreeze" title="이 열까지 왼쪽에 고정 — 나머지 열이 그 오른쪽에서 좌우로 움직입니다 (Excel 의 틀 고정)"></select>
         <button class="xgfzb" title="고른 셀의 열까지 고정 (다시 누르면 해제)">❄</button><button class="xgl1" title="왼쪽으로 한 화면 (Alt+PgUp · Shift+휠)">◀</button><select class="xgjump" title="열로 가기"></select><button class="xgr1" title="오른쪽으로 한 화면 (Alt+PgDn · Shift+휠)">▶</button></span></div>
     <div class="xgs" tabindex="0"><table class="xgt"><colgroup></colgroup><thead></thead><tbody></tbody></table></div>`;
   const sc = host.querySelector('.xgs'), tb = host.querySelector('tbody'), th = host.querySelector('thead'), cg = host.querySelector('colgroup');
   const nameBox = host.querySelector('.xgname'), fx = host.querySelector('.xgfx');
+
+  /* valve65 (user 2026-12-05: '각 열별 엑셀 필터 · 마우스 오른쪽 누르면 필터, 오름 내림 차순'): every column filters and sorts here.
+     Rows that share  g  (one Tag = 이전 · 최신 · 최종 줄) stay together: a group shows when any of its rows holds a chosen value */
+  const V = opt.key ? (MEM.get(opt.key) || MEM.set(opt.key, { f: {}, s: null }).get(opt.key)) : { f: {}, s: null };
+  const cj = l => G.cols.findIndex(c => c.label === l);
+  function groupsOf(rows) { const gs = []; let last = null;
+    rows.forEach(R => { if (R.g != null && last && last.k === R.g) last.rows.push(R); else gs.push(last = { k: R.g ?? null, rows: [R] }); });
+    return gs; }
+  function gvals(g, j) { const s = new Set(); g.rows.forEach(R => { const v = text((R.cells || [])[j]); if (v !== '') s.add(v); }); if (!s.size) s.add(''); return s; }
+  const passG = (g, skip) => Object.entries(V.f).every(([l, vs]) => { if (l === skip) return true; const j = cj(l); if (j < 0) return true; const S = gvals(g, j); return vs.some(v => S.has(v)); });
+  function apply() {
+    let gs = groupsOf(G.all); const nAll = gs.length;
+    Object.keys(V.f).forEach(l => { const j = cj(l); if (j >= 0 && !gs.some(g => { const S = gvals(g, j); return V.f[l].some(v => S.has(v)); })) delete V.f[l]; });   // a filter none of today's rows meets = dropped
+    if (Object.keys(V.f).length) gs = gs.filter(g => passG(g));
+    if (V.s && cj(V.s.l) >= 0) { const j = cj(V.s.l), d = V.s.d, key = g => [...gvals(g, j)][0];
+      gs = gs.map((g, i) => [g, i, key(g)]).sort((a, b) => (a[2] === '') - (b[2] === '') || d * CMP(a[2], b[2]) || a[1] - b[1]).map(x => x[0]); }
+    G.rows = gs.flatMap(g => g.rows);
+    const nf = Object.keys(V.f).length, cnt = host.querySelector('.xgcnt');
+    if (cnt) cnt.innerHTML = nf || V.s ? `<span title="${esc([...Object.keys(V.f).map(l => '필터: ' + l), V.s ? `정렬: ${V.s.l} ${V.s.d > 0 ? '오름차순' : '내림차순'}` : ''].filter(Boolean).join(' · '))}">${nf ? `⧩ ${gs.length} / ${nAll}` : `${V.s.d > 0 ? '▲' : '▼'} 정렬`}</span><button class="xgclr" title="필터 · 정렬 모두 해제">✕ 해제</button>` : '';
+  }
+  function reapply() { apply(); G.sel = null; G.act = null; sc.scrollTop = 0; head(); size(); draw(true); status(); }
+  const setF = (j, set) => { const l = G.cols[j].label; if (set) V.f[l] = [...set]; else delete V.f[l]; reapply(); };
+  const setS = (j, d) => { V.s = d ? { l: G.cols[j].label, d } : null; reapply(); };
+  const clearAll = () => { Object.keys(V.f).forEach(k => delete V.f[k]); V.s = null; reapply(); };
+  const valuesOf = j => { const l = G.cols[j].label, m = new Map();
+    groupsOf(G.all).filter(g => passG(g, l)).forEach(g => gvals(g, j).forEach(v => m.set(v, (m.get(v) || 0) + 1)));
+    (V.f[l] || []).forEach(v => m.has(v) || m.set(v, 0));
+    return [...m].sort((a, b) => CMP(a[0], b[0])); };
+  const valAt = (r, j) => { const R = G.rows[r]; if (!R) return ''; let v = text((R.cells || [])[j]);
+    if (v === '' && R.g != null) for (let k = r - 1; k <= r + 8 && v === ''; k++) { const X = G.rows[k]; if (X && X.g === R.g) v = text((X.cells || [])[j]); }
+    return v; };
 
   const lefts = () => { const L = [GUT]; for (let j = 0; j < G.cols.length; j++) L.push(L[j] + (G.cols[j].w || 80)); return L; };
   function size() {
@@ -48,7 +81,7 @@ function XGrid(host, opt) {
     sc.querySelector('table').style.width = G.L[G.cols.length] + 'px';
     const fz = j => j < G.freeze ? ` xfz${j === G.freeze - 1 ? ' xfzl' : ''}" style="left:${G.L[j]}px` : '';
     th.innerHTML = `<tr class="xgl"><th class="xgc xgcorner" title="모두 고르기 (Ctrl+A)"></th>${G.cols.map((c, j) => `<th class="xgc${fz(j)}" data-col="${j}">${letter(j)}</th>`).join('')}</tr>
-      <tr class="xgh"><th class="xgc xgcorner"></th>${G.cols.map((c, j) => `<th class="xgh1${fz(j)}" data-col="${j}" title="${esc(c.label)}">${esc(c.label)}${c.f && opt.filter ? `<b class="xgf${opt.filter.get(j) ? ' on' : ''}" data-f="${j}" title="필터 (Excel 처럼 값 고르기)">${opt.filter.get(j) ? '⧩' : '▾'}</b>` : ''}<i class="xrz" data-rz="${j}"></i></th>`).join('')}</tr>`;
+      <tr class="xgh"><th class="xgc xgcorner"></th>${G.cols.map((c, j) => `<th class="xgh1${fz(j)}" data-col="${j}" title="${esc(c.label)}">${esc(c.label)}${V.s && V.s.l === c.label ? `<span class="xgsort">${V.s.d > 0 ? '▲' : '▼'}</span>` : ''}${opt.nofilter ? '' : `<b class="xgf${V.f[c.label] ? ' on' : ''}" data-f="${j}" title="필터 · 정렬 (Excel 처럼 값 고르기) — 마우스 오른쪽 버튼으로도">${V.f[c.label] ? '⧩' : '▾'}</b>`}<i class="xrz" data-rz="${j}"></i></th>`).join('')}</tr>`;
   }
   function inSel(r, j) { const s = G.sel; return s && r >= Math.min(s.r0, s.r1) && r <= Math.max(s.r0, s.r1) && j >= Math.min(s.c0, s.c1) && j <= Math.max(s.c0, s.c1); }
   function draw(force) {
@@ -226,11 +259,12 @@ function XGrid(host, opt) {
   function openFilter(j, at) {
     if (fbox && fbox.dataset.j === String(j)) { closeF(); return; }
     closeF();
-    const vals = opt.filter.values(j), cur = opt.filter.get(j), on = new Set(cur || vals.map(v => v[0]));
+    const vals = valuesOf(j), cur = V.f[G.cols[j].label], on = new Set(cur || vals.map(v => v[0]));
     fbox = document.createElement('div'); fbox.className = 'xgfbox'; fbox.dataset.j = j;
     const r = at.getBoundingClientRect();
     fbox.style.left = Math.max(4, Math.min(innerWidth - 270, r.left - 200)) + 'px'; fbox.style.top = (r.bottom + 2) + 'px';
-    fbox.innerHTML = `<div class="xgfh">${esc(G.cols[j].label)} — 필터</div><input class="xgfq" placeholder="값 찾기">
+    fbox.innerHTML = `<div class="xgfh">${esc(G.cols[j].label)} — 필터 · 정렬</div>
+      <div class="xgfs"><button data-sa>▲ 오름차순</button><button data-sd>▼ 내림차순</button>${V.s && V.s.l === G.cols[j].label ? '<button data-s0>정렬 해제</button>' : ''}</div><input class="xgfq" placeholder="값 찾기">
       <label class="xgfall"><input type="checkbox" data-all> (모두 선택)</label><div class="xgfl"></div>
       <div class="xgfb"><button data-ok class="pri">확인</button><button data-clr>필터 지우기</button><button data-x>취소</button></div>`;
     const list = fbox.querySelector('.xgfl'), q = fbox.querySelector('.xgfq'), all = fbox.querySelector('[data-all]');
@@ -244,13 +278,46 @@ function XGrid(host, opt) {
     list.onchange = e => { const v = e.target.dataset.v; if (v == null) return; e.target.checked ? on.add(v) : on.delete(v); all.checked = shown().every(x => on.has(x[0])); };
     fbox.querySelector('[data-ok]').onclick = () => { const t = q.value.trim();
       const pick = t ? new Set(shown().map(v => v[0]).filter(v => on.has(v))) : on;      // Excel: a search keeps only what it shows
-      opt.filter.set(j, pick.size === vals.length ? null : pick); closeF(); };
-    fbox.querySelector('[data-clr]').onclick = () => { opt.filter.set(j, null); closeF(); };
+      closeF(); setF(j, pick.size === vals.length ? null : pick); };
+    fbox.querySelector('[data-clr]').onclick = () => { closeF(); setF(j, null); };
+    fbox.querySelector('[data-sa]').onclick = () => { closeF(); setS(j, 1); };
+    fbox.querySelector('[data-sd]').onclick = () => { closeF(); setS(j, -1); };
+    if (fbox.querySelector('[data-s0]')) fbox.querySelector('[data-s0]').onclick = () => { closeF(); setS(j, 0); };
     fbox.querySelector('[data-x]').onclick = closeF;
     q.onkeydown = e => { if (e.key === 'Enter') fbox.querySelector('[data-ok]').click(); if (e.key === 'Escape') closeF(); };
     document.body.append(fbox); q.focus();
     addEventListener('mousedown', outF, true);
   }
+  // valve65: the right-button menu on a header, a cell or a row number — 정렬 · 필터 · 이 값만 보기 · 복사
+  let menu = null;
+  const closeM = () => { if (menu) { menu.remove(); menu = null; removeEventListener('mousedown', outM, true); } };
+  const outM = e => { if (menu && !menu.contains(e.target)) closeM(); };
+  sc.addEventListener('contextmenu', e => {
+    if (live(e) || opt.nofilter) return;
+    const hc = e.target.closest('th[data-col]'), rn = e.target.closest('th.xgn'), p = hc || rn ? null : cellOf(e);
+    const j = hc ? +hc.dataset.col : p ? p.c : rn ? (G.act ? G.act.c : 0) : -1;
+    if (j < 0) return;
+    e.preventDefault(); closeM(); closeF();
+    if (p && !inSel(p.r, p.c)) select(p.r, p.c);
+    const r = p ? p.r : rn ? +rn.parentElement.dataset.r : -1, val = r >= 0 ? valAt(r, j) : null, l = G.cols[j].label;
+    const sh = v => v === '' ? '(빈 칸)' : v.length > 18 ? v.slice(0, 18) + '…' : v;
+    const items = [['sa', '▲ 오름차순 정렬'], ['sd', '▼ 내림차순 정렬'], ...(V.s ? [['s0', '정렬 해제']] : []), ['-'], ['f', '⧩ 필터 · 검색…'],
+      ...(val != null ? [['only', `「${sh(val)}」 만 보기`], ['not', `「${sh(val)}」 빼고 보기`]] : []),
+      ...(V.f[l] ? [['fc', '이 열 필터 지우기']] : []), ...(Object.keys(V.f).length || V.s ? [['all', '필터 · 정렬 모두 해제']] : []), ['-'], ['copy', '복사 (Ctrl+C)']];
+    menu = document.createElement('div'); menu.className = 'xgmenu';
+    menu.innerHTML = `<div class="xgmh">${esc(l)}</div>` + items.map(([k, t]) => k === '-' ? '<hr>' : `<button data-m="${k}">${esc(t)}</button>`).join('');
+    document.body.append(menu);
+    const x = Math.min(e.clientX, innerWidth - menu.offsetWidth - 6), y = Math.min(e.clientY, innerHeight - menu.offsetHeight - 6);
+    menu.style.left = x + 'px'; menu.style.top = Math.max(4, y) + 'px';
+    menu.onclick = ev => { const k = ev.target.closest('[data-m]')?.dataset.m; if (!k) return; closeM();
+      if (k === 'sa') setS(j, 1); else if (k === 'sd') setS(j, -1); else if (k === 's0') setS(j, 0);
+      else if (k === 'f') openFilter(j, { getBoundingClientRect: () => ({ left: x + 200, bottom: Math.min(y, innerHeight - 380) }) });
+      else if (k === 'only') setF(j, new Set([val]));
+      else if (k === 'not') { const vs = valuesOf(j).map(v => v[0]), cur = new Set(V.f[l] || vs); cur.delete(val); setF(j, cur); }
+      else if (k === 'fc') setF(j, null); else if (k === 'all') clearAll(); else if (k === 'copy') copy(); };
+    addEventListener('mousedown', outM, true);
+  });
+  host.querySelector('.xgbar').addEventListener('click', e => { if (e.target.closest('.xgclr')) clearAll(); });
   sc.addEventListener('mousedown', e => {
     if (e.button !== 0 || live(e)) return;
     const fb = e.target.closest('[data-f]');
@@ -298,14 +365,14 @@ function XGrid(host, opt) {
   const ro = new ResizeObserver(() => paint());
   ro.observe(sc);
 
-  head(); fillJump(); size(); draw(true);
+  apply(); head(); fillJump(); size(); draw(true);
   return {
-    setRows(rows) { G.rows = rows; G.sel = null; G.act = null; sc.scrollTop = 0; size(); draw(true); status(); },
-    setCols(cols, rows, freeze) { G.cols = cols; if (freeze != null) G.freeze = freeze; G.freeze = Math.min(G.freeze, cols.length); if (rows) G.rows = rows; G.sel = null; G.act = null; head(); fillJump(); size(); draw(true); status(); },
+    setRows(rows) { G.all = rows; apply(); G.sel = null; G.act = null; sc.scrollTop = 0; size(); draw(true); status(); },
+    setCols(cols, rows, freeze) { G.cols = cols; if (freeze != null) G.freeze = freeze; G.freeze = Math.min(G.freeze, cols.length); if (rows) G.all = rows; apply(); G.sel = null; G.act = null; head(); fillJump(); size(); draw(true); status(); },
     get rows() { return G.rows; }, focus() { sc.focus(); },
     getScroll() { return [sc.scrollTop, sc.scrollLeft]; }, setScroll(t, l) { sc.scrollTop = t; sc.scrollLeft = l; draw(true); },
     refreshHead() { head(); draw(true); }, redraw() { draw(true); },
-    destroy() { closeF(); ro.disconnect(); removeEventListener('mouseup', up); if (G.raf) cancelAnimationFrame(G.raf); host.innerHTML = ''; },
+    destroy() { closeF(); closeM(); ro.disconnect(); removeEventListener('mouseup', up); if (G.raf) cancelAnimationFrame(G.raf); host.innerHTML = ''; },
   };
 }
 window.XGrid = XGrid;
