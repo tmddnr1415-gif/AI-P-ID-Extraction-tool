@@ -350,6 +350,106 @@ def rev_of(text_pages: list[str], filename: str = "") -> str:
     return m.group(1).upper() if m else ""
 
 
+# ── valve64 (user 2026-12-05: '지정하더라도 프로그램이 실제 파일 내의 TITLE NO., REVISION NO 를 확인하고 명확하게 구분') ──────
+_DOCNO = re.compile(r"\b[0-9A-Z]{2,5}-[0-9A-Z]{2,4}-[A-Z]{2}-[A-Z]{3}-\d{5}\b")
+_FOOT = re.compile(r"\b(\d{2,4}-\d{2}-[A-Z]{2}-[A-Z]{3}-\d{5})[_ ]Rev\.?\s*([A-Z]?\d{0,2})\b", re.I)
+_ADV = re.compile(r"\bADVANCED?\s*COPY\b", re.I)
+
+
+def rev_rank(rev: str, advance: bool = False) -> float | None:
+    """The order of Revs.: A < B < … < Z (C0 just after C) < 0 < 1 < …; an Advance Copy just after its own Rev."""
+    r = str(rev or "").upper().strip()
+    if re.fullmatch(r"\d{1,2}", r):
+        n = 100 + int(r)
+    elif re.fullmatch(r"[A-Z]", r):
+        n = ord(r) - 64
+    elif re.fullmatch(r"[A-Z]\d{1,2}", r):
+        n = ord(r[0]) - 64 + 0.1 + int(r[1:]) / 100
+    else:
+        return None
+    return n + (0.5 if advance else 0)
+
+
+def ident(text_pages: list[str], filename: str = "", notes: str = "") -> dict:
+    """What the file itself says it is: TITLE NO. (the document number on the cover title block, else the page footer) and
+    REVISION NO. (the footer '<no>_Rev.X', else the cover 'SHT. REV.'), an 'ADVANCE COPY' mark (text or a comment box)
+    — the file name only when the file says nothing, and every disagreement written out (warn)."""
+    t0 = text_pages[0] if text_pages else ""
+    cover = _DOCNO.search(t0)
+    foot_no, foot_rev = "", ""
+    for t in text_pages[1:3] + text_pages[:1]:
+        m = _FOOT.search(t or "")
+        if m:
+            foot_no, foot_rev = m.group(1).upper(), (m.group(2) or "").upper()
+            break
+    b = _REV_BLOCK.search(re.sub(r"\s+", " ", t0) + " ")
+    block_rev = b.group(1).upper() if b else ""
+    n = _REV_NAME.search(filename or "")
+    name_rev = n.group(1).upper() if n else ""
+    nd = _DOCNO.search((filename or "").upper())
+    name_no = nd.group(0) if nd else ""
+    doc_in = cover.group(0) if cover else foot_no
+    rev_in = foot_rev or block_rev
+    adv_in = bool(_ADV.search(" ".join(text_pages) + " " + (notes or "")))
+    adv = adv_in or bool(re.search(r"advance", filename or "", re.I))
+    early = bool(adv and not foot_rev and block_rev and name_rev and name_rev != block_rev)   # an Advance Copy keeps the earlier block
+    x = {"doc_no": doc_in or name_no, "doc_src": "파일 안" if doc_in else ("파일 이름" if name_no else ""),
+         "rev": name_rev if early else (rev_in or name_rev),
+         "rev_src": "파일 이름" if early else ("바닥글" if foot_rev else "표제란") if rev_in else ("파일 이름" if name_rev else ""),
+         "doc_cover": cover.group(0) if cover else "", "doc_foot": foot_no, "doc_name": name_no,
+         "rev_foot": foot_rev, "rev_block": block_rev, "rev_name": name_rev,
+         "advance": adv, "adv_src": "파일 안" if adv_in else ("파일 이름" if adv else ""), "warn": []}
+    W = x["warn"]
+    if not doc_in:
+        W.append("파일 안에서 TITLE NO. 를 못 읽음" + (f" — 파일 이름의 {name_no} 를 씀" if name_no else ""))
+    if x["doc_cover"] and foot_no and x["doc_cover"] != foot_no:
+        W.append(f"표제란 {x['doc_cover']} 와 바닥글 {foot_no} 의 번호가 다름 — 표제란 값 사용")
+    if doc_in and name_no and name_no != doc_in:
+        W.append(f"파일 이름 번호 {name_no} ↔ 파일 안 {doc_in} — 파일 안 값으로 판단")
+    if not rev_in:
+        W.append("파일 안에서 REVISION NO. 를 못 읽음" + (f" — 파일 이름의 Rev.{name_rev} 를 씀" if name_rev else ""))
+    if foot_rev and block_rev and foot_rev != block_rev:
+        W.append(f"바닥글 Rev.{foot_rev} · 표제란 Rev.{block_rev} 다름 — 바닥글 값 사용 (Advance Copy 는 표제란이 앞 Rev. 일 수 있음)")
+    if early:
+        W.append(f"Advance Copy 의 표제란 Rev.{block_rev} 는 앞 Rev. 일 수 있어 파일 이름의 Rev.{name_rev} 사용 (바닥글 Rev. 없음)")
+    elif rev_in and name_rev and name_rev != rev_in:
+        W.append(f"파일 이름 Rev.{name_rev} ↔ 파일 안 Rev.{rev_in} — 파일 안 값으로 판단")
+    x["rank"] = rev_rank(x["rev"], adv)
+    x["label"] = f"Rev.{x['rev'] or '?'}" + (" Adv." if adv else "")
+    return x
+
+
+def pair_check(prev: dict, mid: dict | None, fin: dict) -> list[dict]:
+    """valve64: is this pair what it claims — the same TITLE NO., the REVISION NO.s in order (이전 < 중간 < 최신)?
+    [{lvl: err | warn | ok, msg, fix?}] — err stops 검토 시작 (fix 'swap' = 이전 · 최신 바꾸기)."""
+    out: list[dict] = []
+    P, F = prev or {}, fin or {}
+    if P.get("key") and P.get("key") == F.get("key"):
+        return [{"lvl": "err", "msg": "이전 · 최신이 같은 파일입니다"}]
+    if P.get("doc_no") and F.get("doc_no") and P["doc_no"] != F["doc_no"]:
+        out.append({"lvl": "warn", "msg": f"TITLE NO. 다름 — 이전 {P['doc_no']} · 최신 {F['doc_no']} (번호가 바뀐 PDS 가 맞는지 확인)"})
+    a, b = P.get("rank"), F.get("rank")
+    if a is not None and b is not None:
+        if a > b:
+            out.append({"lvl": "err", "msg": f"REV. 순서가 거꾸로 — 이전 {P.get('label')} 이(가) 최신 {F.get('label')} 보다 뒤 Rev. 입니다", "fix": "swap"})
+        elif a == b:
+            out.append({"lvl": "err", "msg": f"같은 REV. ({F.get('label')}) — 파일 안의 Rev. 으로 두 파일을 구분할 수 없습니다"})
+    else:
+        out.append({"lvl": "warn", "msg": "REVISION NO. 를 못 읽은 파일이 있어 순서를 확인하지 못함"})
+    if mid:
+        M = mid
+        if M.get("doc_no") and F.get("doc_no") and M["doc_no"] != F["doc_no"]:
+            out.append({"lvl": "warn", "msg": f"중간 Rev. 의 TITLE NO. {M['doc_no']} 가 최신 {F['doc_no']} 와 다름"})
+        c = M.get("rank")
+        if c is not None and a is not None and b is not None and not (a < c < b):
+            out.append({"lvl": "err", "msg": f"중간 {M.get('label')} 이(가) 이전 {P.get('label')} 과 최신 {F.get('label')} 사이가 아닙니다"})
+    for who, X in (("이전", P), ("중간", mid or {}), ("최신", F)):
+        out += [{"lvl": "warn", "msg": f"{who} 파일: {w}"} for w in X.get("warn", [])]
+    if not out:
+        out.append({"lvl": "ok", "msg": f"TITLE NO. 같음 · REV. {P.get('label')} → {(mid or {}).get('label') + ' → ' if mid else ''}{F.get('label')} 순서 맞음"})
+    return out
+
+
 _TITLE = re.compile(r"\b(PROCESS\s+DATA\s*SHEETS?\b.*)", re.I)
 
 
@@ -503,7 +603,7 @@ def delete_note(item: dict, new_rev: str, lang: str = "ko") -> str:
     return T[lang]["mov_note"].format(n=_rev(new_rev), sec=item["section"]) if item.get("note") else ""
 
 
-def workbook(docs: list[dict], lang: str = "ko") -> bytes:
+def workbook(docs: list[dict], lang: str = "ko", marks: dict | None = None) -> bytes:
     """docs: [{doc_no, area, old_rev, new_rev, old_name, new_name, result: compare(...)}] → .xlsx bytes in the engineers'
     v2 layout (No · Status · Tag · spare · Rev. · Row, three rows per tag, Status/Tag/overall on the first row only)."""
     import io
@@ -612,6 +712,20 @@ def workbook(docs: list[dict], lang: str = "ko") -> bytes:
             if it["overall"] in FILL_LEVEL:
                 c.fill = fill(FILL_LEVEL[it["overall"]])
             ws.cell(r, nAM, note_of(it, d["new_rev"]) or None).alignment = wrap
+            if marks:                                        # valve63: the colours painted on the Rev. 비교 screen, same cells
+                MC = {"Status": 2, "Tag": 3, "이전 Tag": 4, "Rev.": 5, "Row": 6, "중요도(종합)": nAL, "비고 / 사유": nAM} | {h: ci[k] for k, h in FIELDS if k in ci}
+                for j, (_, _, kind) in enumerate(seq):
+                    rl = {"o": "이전", "n": "최신", "i": "중요도"}.get(kind) if isinstance(kind, str) else f"의심 {kind['tag']}"
+                    for lab, col in MC.items():
+                        mk = marks.get(f"{d['doc_no']}|{it['tag']}|{rl}|{lab}")
+                        if not mk:
+                            continue
+                        c = ws.cell(r + j, col)
+                        if mk.get("bg"):
+                            c.fill = fill(mk["bg"])
+                        if mk.get("fg") or mk.get("b"):
+                            c.font = Font(size=c.font.sz or 9, bold=bool(mk.get("b")) or bool(c.font.b), italic=c.font.i,
+                                          color=mk.get("fg") or (c.font.color.rgb if c.font.color and isinstance(c.font.color.rgb, str) else None))
             for col in (1, nAL, nAM):
                 ws.merge_cells(start_row=r, start_column=col, end_row=r + nb - 1, end_column=col)
             for k, lv in it["imp"].items():

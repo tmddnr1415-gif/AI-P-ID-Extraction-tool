@@ -268,6 +268,72 @@ def test_cell_colours_are_kept_and_go_to_excel(tmp_path, monkeypatch):
     assert c.get(f"/api/valve/projects/{pid}/pds/marks").json()["m"] == {}
 
 
+def test_the_file_itself_says_its_title_no_and_revision(tmp_path):
+    """valve64 (user 2026-12-05: '지정하더라도 실제 파일 내의 TITLE NO., REVISION NO 를 확인하고 명확하게 구분'): the file
+    content wins over its name, an ADVANCE COPY comment box is read, and a pair in the wrong order is an error (swap)."""
+    from app.valve import pdsrev
+    from app.valve.api import _first_pages
+    def idt(data, name):
+        with pymupdf.open(stream=data, filetype="pdf") as d:
+            t, n = _first_pages(d)
+        return pdsrev.ident(t, name, n)
+    b = idt(_pds(OLD, "B"), f"{DN}_Rev.0.pdf")                                   # misnamed: the file says Rev.B
+    assert (b["doc_no"], b["rev"], b["rev_src"], b["label"]) == (DN, "B", "바닥글", "Rev.B") and any("파일 이름 Rev.0" in w for w in b["warn"])
+    z = idt(_pds(NEW, "0", extra=True), "scan.pdf")
+    adv = idt(_with_missing(_pds(NEW, "0", extra=True), "ADVANCE COPY", as_annot=True), "scan2.pdf")
+    assert z["label"] == "Rev.0" and adv["label"] == "Rev.0 Adv." and adv["adv_src"] == "파일 안" and z["rank"] < adv["rank"]
+    assert [c["lvl"] for c in pdsrev.pair_check(b, None, z)] == ["warn"]                # only the misnamed file's note
+    rv = pdsrev.pair_check(z, None, b)
+    assert rv[0]["lvl"] == "err" and rv[0]["fix"] == "swap" and "거꾸로" in rv[0]["msg"]
+    assert pdsrev.pair_check(z, None, dict(z, key="other"))[0]["msg"].startswith("같은 REV.")
+    assert any(c["lvl"] == "err" for c in pdsrev.pair_check(b, adv, z))                # 중간 must sit between
+    assert pdsrev.pair_check(b, z, adv)[0]["lvl"] in ("ok", "warn") and not any(c["lvl"] == "err" for c in pdsrev.pair_check(b, z, adv))
+    other = dict(z, doc_no="777-98-PR-DTS-00099")
+    assert any("TITLE NO. 다름" in c["msg"] for c in pdsrev.pair_check(b, None, other))
+    assert pdsrev.rev_rank("C") < pdsrev.rev_rank("C0") < pdsrev.rev_rank("D") < pdsrev.rev_rank("0") < pdsrev.rev_rank("0", True) < pdsrev.rev_rank("1")
+
+
+def test_set_refuses_a_pair_the_files_contradict_and_revcompare_colours(tmp_path, monkeypatch):
+    monkeypatch.setenv("PID_DATA_DIR", str(tmp_path / "data"))
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.valve import api
+    app = FastAPI()
+    app.include_router(api.router)
+    c = TestClient(app)
+    pid = c.post("/api/valve/projects", json={"name": "PR CHK T"}).json()["id"]
+
+    def up(name, data):
+        j = c.post(f"/api/valve/projects/{pid}/upload", data={"kind": "process"}, files=[("files", (name, data, "application/pdf"))]).json()
+        for _ in range(400):
+            if c.get(f"/api/valve/jobs/{j['id']}").json()["status"] == "done":
+                return j["ids"][0]
+            time.sleep(0.05)
+        raise AssertionError("job did not finish")
+    ob = _pds(OLD, "B")
+    a, b = up(f"{DN}_Rev.0.pdf", ob), up("new.pdf", _pds(NEW, "0", extra=True))   # the first one is misnamed
+    pk = c.post(f"/api/valve/projects/{pid}/pds/peek", files=[("files", ("x.pdf", ob, "application/pdf"))]).json()["files"][0]
+    assert pk["rev"] == "B" and pk["label"] == "Rev.B" and pk["id"] == a and pk["key"]
+    ids = {x["id"]: x for x in c.get(f"/api/valve/projects/{pid}/pds/ident", params={"ids": f"{a},{b}"}).json()["files"]}
+    assert ids[a]["rev"] == "B" and ids[b]["rev"] == "0"
+    ck = c.post(f"/api/valve/projects/{pid}/pds/check", json={"pairs": [[ids[b], None, ids[a]]]}).json()["checks"][0]
+    assert ck[0]["fix"] == "swap"
+    r = c.put(f"/api/valve/projects/{pid}/pds/set", json={"pairs": [[b, 0, a]]})            # 이전 = Rev.0, 최신 = Rev.B: refused
+    assert r.status_code == 409 and "거꾸로" in r.json()["error"]
+    assert c.put(f"/api/valve/projects/{pid}/pds/set", json={"pairs": [[a, 0, b]]}).status_code == 200
+    d = c.get(f"/api/valve/projects/{pid}/pds/review", params={"sel": "set"}).json()["documents"][0]
+    assert d["revs"] == ["Rev.B", "", "Rev.0"] and d["idents"][0]["rev"] == "B" and not any(x["lvl"] == "err" for x in d["check"])
+    # Rev. 비교 colours land on the same cells of the Rev. comparison Excel
+    k = f"{DN}|77XV001|최신|Valve Size"
+    c.put(f"/api/valve/projects/{pid}/pds/marks", json={"scope": "cmp", "set": {k: {"bg": "C6EFCE", "b": 1}}})
+    ws = next(w for w in openpyxl.load_workbook(io.BytesIO(c.get(f"/api/valve/projects/{pid}/pds_revcompare.xlsx").content)).worksheets
+              if w.cell(4, 3).value == "Tag")
+    vs = next(cc for cc in range(1, ws.max_column + 1) if ws.cell(4, cc).value == "Valve Size")
+    row = next(rr for rr in range(5, ws.max_row + 1) if ws.cell(rr, 3).value == "77XV001")
+    assert ws.cell(row + 1, 6).value == "최신" and ws.cell(row + 1, vs).fill.fgColor.rgb.endswith("C6EFCE") and ws.cell(row + 1, vs).font.b
+    assert not ws.cell(row, vs).fill.fgColor.rgb.endswith("C6EFCE")
+
+
 def test_review_page_is_wired():
     from pathlib import Path
     js = Path("app/static/valve/pds.js").read_text(encoding="utf-8")
@@ -275,6 +341,7 @@ def test_review_page_is_wired():
     assert "['pin', '⇪', '비교 검토 준비']" in js and "pds/peek" in js and "data-drop" in js and "sel=set" in js and "review.iqy" in js and "data-pop" in js
     x = Path("app/static/valve/xgrid.js").read_text(encoding="utf-8")
     assert "openFilter" in x and "opt.filter" in x
+    assert "data-dropprev" in js and "data-swap" in js and "pds/check" in js and "data-ack" in js and "pchkrow" in js   # valve64
     assert "xgpaint" in x and "opt.marks" in x and "marksOf('prv')" in js and "marksOf('cmp')" in js      # valve63
     assert "pds/${path}" in js and "select.xsimsel" in js and "data-simok" in js and "onAction }" in js   # valve61
     assert "'prv'" in Path("app/static/valve/valve.js").read_text(encoding="utf-8")

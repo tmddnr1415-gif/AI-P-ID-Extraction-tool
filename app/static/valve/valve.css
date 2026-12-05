@@ -1138,3 +1138,34 @@ table.xgt th .xgf.on { background: #2f5597; color: #fff; border-color: #2f5597; 
 .xgpal .xgsws button { height: 26px; border: 1px solid #aaa; border-radius: 3px; cursor: pointer; font-weight: 700; }
 .xgpal .xgsws button:hover { outline: 2px solid #2f5597; }
 .xgpal input[type=color] { width: 36px; height: 24px; padding: 0; border: 1px solid #aaa; }
+
+/* valve64 — 비교 검토 준비: what the file says (TITLE NO. · REV.), drag & drop, checks per pair */
+@keyframes pin-in { from { background: #fff2cc; } to { background: transparent; } }
+@keyframes pin-spin { to { transform: rotate(360deg); } }
+.pfiles tr.pnew td { animation: pin-in 1.2s ease-out; }
+.pfiles tr.pbusy td { color: #888; }
+.pfiles tr[draggable="true"] { cursor: grab; } .pfiles tr[draggable="true"]:hover td { background: #f3f7fd; }
+.pfiles tr.phl td, .pmatch tr.phl td { background: #fff2cc !important; transition: background .15s; }
+.pfiles .pgrip { color: #bbb; width: 12px; cursor: grab; user-select: none; }
+.pfiles .pact { white-space: nowrap; } .pfiles .pact button:hover { color: #2f5597; }
+.pfiles .pempty { padding: 14px; text-align: center; }
+.pspin { display: inline-block; width: 11px; height: 11px; border: 2px solid #c9d6ea; border-top-color: #2f5597; border-radius: 50%; animation: pin-spin .8s linear infinite; vertical-align: middle; }
+.psrc { white-space: nowrap; display: inline-block; font-style: normal; font-size: 10px; padding: 0 4px; border-radius: 3px; margin-left: 3px; vertical-align: 1px; }
+.psrc.in { background: #e2efda; color: #375623; } .psrc.nm { background: #fce4d6; color: #c55a11; }
+.pwarn { color: #bf8f00; font-weight: 700; cursor: help; }
+.pbar { height: 4px; background: #e7ecf4; border-radius: 2px; margin-top: 3px; overflow: hidden; } .pbar i { display: block; height: 100%; background: #2f5597; transition: width .3s; }
+.pmatch td { vertical-align: top; }
+.pmatch tr.pm-err td { background: #fff5f5; } .pmatch tr.pm-warn td { background: #fffbea; } .pmatch tr.pm-ok td:last-child { background: #f4faf0; }
+.pmatch .pside { margin-bottom: 4px; } .pmatch .pside .prev { display: inline-block; padding: 0 6px; border-radius: 9px; font-weight: 700; font-size: 11px; }
+.pmatch .pnewf .prev { background: #ddebf7; color: #1f3864; } .pmatch .poldf .prev { background: #ededed; color: #404040; } .pmatch .pmidf .prev { background: #e4dfec; color: #5b3b8c; }
+.pmatch .parrow { text-align: center; font-size: 18px; color: #2f5597; } .pmatch .parrow .soft { font-size: 10px; }
+.pmatch td.pdropc { transition: background .15s, outline .15s; }
+#v-pin.pdragging td.pdropc { outline: 2px dashed #9db3d6; outline-offset: -3px; }
+#v-pin.pdragging .pdrop { border-color: #2f5597; }
+.pmatch td.pdropc.over { background: #e6efff !important; outline-color: #2f5597; }
+.pck { font-size: 12px; margin: 1px 0; } .pck-ok { color: #375623; } .pck-warn { color: #8a6500; } .pck-err { color: #c00000; font-weight: 700; }
+.pck button { font-size: 11px; padding: 1px 8px; margin-left: 4px; cursor: pointer; border: 1px solid #c00000; background: #fff; color: #c00000; border-radius: 3px; }
+.pack { display: block; margin-top: 4px; font-size: 12px; color: #8a6500; cursor: pointer; }
+.plone { display: inline-block; padding: 1px 6px; margin: 2px; background: #ededed; border-radius: 3px; cursor: grab; }
+.pstart .pgo:disabled { opacity: .5; cursor: not-allowed; }
+.prsel tr.pchkrow td { font-size: 12px; padding-top: 0; border-top: 0; } .prsel .pidn { color: #595959; } .prsel .pchkrow .pck { margin-left: 10px; }

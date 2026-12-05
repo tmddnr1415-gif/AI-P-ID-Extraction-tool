@@ -564,3 +564,12 @@
 - 저장: `PUT /pds/marks` (프로젝트 설정 pds.marks.prv|cmp, 키 = 문서|Tag|Row|열 이름 → 필터 · 재업로드 뒤에도 같은 칸). 검토 자료가 아니라
   화면 답 캐시를 깨지 않음(커밋 카운터 안 올림). 다른 창 즉시 · 다른 PC 5초. 최종 검토 색은 PDS Compare Excel 같은 칸에 칠해짐.
 - 시험 prreview 10건 · 전체 2129 passed / 44 skipped. 판 표시 valve63.
+
+### 2026-12-05 · valve64 — 파일 안 TITLE NO. · REV. 로 확인 · 검토 준비 화면 인터랙티브 · Rev. 비교 색 Excel
+- 사용자: "Rev. 비교 색도 엑셀에 · UI 더 인터랙티브 · 지정하더라도 실제 파일 내 TITLE NO., REVISION NO 를 확인하고 명확하게 구분".
+- `pdsrev.ident`: 파일 안 표제란 · 바닥글 · ADVANCE COPY(글 · 주석)에서 번호 · Rev. 을 읽고 파일 이름과 다르면 적음. 모든 PDS 화면 rev 가 이 값
+  (전: 파일 이름 우선, valve43). 예외: 바닥글 없는 Advance Copy 는 표제란이 앞 Rev. 일 수 있어 이름 Rev.
+- `pair_check`: 같은 파일 · Rev. 순서 거꾸로 · 같은 Rev. · 중간 순서 = 오류(검토 시작 막힘, 서버도 409) / 번호 다름 · 이름과 다름 = 경고(확인함 체크).
+- 검토 준비: 파일 줄 끌어서 이전↔최신 옮기기 · 매칭 칸에 놓아 짝짓기 · ⇄ 바꾸기 버튼 · 진행 막대 · 줄에 마우스 → 해당 파일 강조 · 파일 이름 눌러 PDF 보기.
+- 최종 검토 문서 표 아래에 파일 안 번호 · Rev. 과 확인 결과 한 줄. Rev. 비교에서 칠한 색은 Rev. 비교 Excel 같은 칸에.
+- 시험 prreview 13건 · 전체 2131 passed / 44 skipped. 판 표시 valve64.
