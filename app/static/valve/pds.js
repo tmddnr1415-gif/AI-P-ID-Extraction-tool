@@ -378,13 +378,13 @@ async function renderReview(keep) {
       <button data-topin>매칭 바꾸기 →</button><span class="sp"></span><span class="plive" data-live title="다른 창 · 다른 사람이 확정하면 몇 초 안에 이 화면도 바뀝니다">● 실시간 연결</span></div>`
     : `<div class="card pset"><span class="soft">이전 · 최신 PDF 를 직접 짝지어 검토하려면</span><button data-topin>⇪ 비교 검토 준비</button><span class="sp"></span><span class="plive" data-live>● 실시간 연결</span></div>`}
     ${docBar(sm.documents, true)}
-    <div class="card prsel"><table class="t"><thead><tr><th>PDS 문서</th><th>Area</th><th>이전 Rev. (비교 기준)</th><th>최신 Rev.</th><th>최종 Rev.</th><th>최종 Rev. 'is missing'</th><th>Tag 이전 → 최종</th></tr></thead><tbody>
-      ${docs.map(d => `<tr><td><b>${esc(d.doc_no)}</b>${d.title ? `<div class="soft">${esc(short(d.title) || d.title.slice(0, 50))}</div>` : ''}</td><td>${d.area ? `<span class="parea">${esc(d.area)}</span>` : ''}</td>
-        ${[0, 1, 2].map(k => `<td><select data-rs="${esc(d.doc_no)}" data-k="${k}" ${P.useSet && P.hasSet ? 'disabled title="검토 세트 — 비교 검토 준비에서 매칭을 바꿉니다"' : ''}>${opt(d, k)}</select>${k === 0 && d.prev_doc_no && d.prev_doc_no !== d.doc_no ? `<div class="soft">이전 번호 ${esc(d.prev_doc_no)}</div>` : ''}</td>`).join('')}
+    <div class="card prsel"><div class="prscroll"><table class="t"><thead><tr><th>PDS 문서</th><th>Area</th><th>이전 Rev. (비교 기준)</th><th>최신 Rev.</th><th>최종 Rev.</th><th>최종 Rev. 'is missing'</th><th>Tag 이전 → 최종</th></tr></thead><tbody>
+      ${docs.map(d => `<tr><td class="prdoc" title="${esc(d.doc_no + (d.title ? ' — ' + d.title : ''))}"><b>${esc(d.doc_no)}</b>${d.title ? `<div class="soft">${esc(short(d.title) || d.title.slice(0, 50))}</div>` : ''}</td><td>${d.area ? `<span class="parea">${esc(d.area)}</span>` : ''}</td>
+        ${[0, 1, 2].map(k => `<td class="prrev"><select data-rs="${esc(d.doc_no)}" data-k="${k}" ${P.useSet && P.hasSet ? 'disabled title="검토 세트 — 비교 검토 준비에서 매칭을 바꿉니다"' : ''}>${opt(d, k)}</select>${k === 0 && d.prev_doc_no && d.prev_doc_no !== d.doc_no ? `<div class="soft">이전 번호 ${esc(d.prev_doc_no)}</div>` : ''}</td>`).join('')}
         <td>${d.missing.length ? d.missing.map(t => `<span class="pst st-h">${esc(t)}</span>`).join(' ') : '<span class="soft">없음</span>'}</td>
         <td class="mono">${d.counts.prev_tags} → ${d.counts.final_tags}</td></tr>
         <tr class="pchkrow"><td colspan="7" title="파일 안의 TITLE NO. · REVISION NO. 로 확인한 결과 (파일 이름이 아니라)">${(d.idents || []).map((x, k) => x ? `<span class="pidn">${['이전', '중간', '최종'][k]} <b>${esc(x.doc_no || '?')}</b> ${esc(x.label || '')}</span>` : '').join(' → ')}
-          ${(d.check || []).map(c => `<span class="pck pck-${c.lvl}">${{ ok: '✓', warn: '⚠', err: '✕' }[c.lvl]} ${esc(c.msg)}</span>`).join(' ')}</td></tr>`).join('')}</tbody></table></div>
+          ${(d.check || []).map(c => `<span class="pck pck-${c.lvl}">${{ ok: '✓', warn: '⚠', err: '✕' }[c.lvl]} ${esc(c.msg)}</span>`).join(' ')}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="prbody">${['', ...bodies].map(b => `<button data-body="${esc(b)}" class="${P.body === b ? 'on' : ''}">${b ? esc(b) : '전체 Body'} <b>${b ? by[b].live : items.filter(i => i.final !== 'Delete').length}</b></button>`).join('')}
       <span class="soft">Body 별 최종 수량 (삭제 제외) — HOLD 의 Body 는 유사 Tag 기준</span></div>
     <div class="pkpis prk">${kpi('이전 수량', T.prev, docs.map(d => d.revs[0]).filter((v, i, a) => a.indexOf(v) === i).join(' · '))}
