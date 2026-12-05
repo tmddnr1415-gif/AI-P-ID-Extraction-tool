@@ -843,7 +843,7 @@ def _rules_fingerprint() -> str:
 
 
 _RULES_FP = _rules_fingerprint()
-VERSION = "valve63"                       # shown in Settings › 정보 and the footer; bump with every package
+VERSION = "valve64"                       # shown in Settings › 정보 and the footer; bump with every package
 
 
 @router.get("/api/valve/version")
@@ -1170,7 +1170,12 @@ def _proc_parsed(doc) -> dict | None:
                 print(f"[valve] Process Data {doc['filename']} not read: {e}", flush=True)
                 if old is None:
                     return None
-        _PROC_CACHE[doc["id"]] = json.loads(p.read_text(encoding="utf-8"))
+        P = json.loads(p.read_text(encoding="utf-8"))
+        if doc.get("path"):                                    # valve64: the Rev. the FILE says (footer · title block), not its name
+            x = _doc_ident(doc)
+            if x.get("rev"):
+                P["rev"] = x["rev"]
+        _PROC_CACHE[doc["id"]] = P
     return _PROC_CACHE[doc["id"]]
 
 
@@ -1179,7 +1184,7 @@ def _process_docs(con, pid) -> list[dict]:
     rp = ref_pid(con, pid)
     out = []
     for q in ((rp,) if rp == pid else (rp, pid)):
-        out += [d for d in store.rows(con, "SELECT id, filename, path, uploaded_at, uploaded_by FROM document WHERE project_id=? AND kind='process' AND status='done' ORDER BY id DESC", q)
+        out += [d for d in store.rows(con, "SELECT id, filename, path, sha256, uploaded_at, uploaded_by FROM document WHERE project_id=? AND kind='process' AND status='done' ORDER BY id DESC", q)
                 if str(d["filename"]).lower().endswith(".pdf")]          # valve38: stored copy is .bin
     return out
 
@@ -1478,7 +1483,7 @@ def _pds_xlsx(pid: int, lang: str = "ko", doc_no: str = "", old: int | None = No
         for od, oP, nd, nP in [x for x in pairs if x]:
             docs.append({"doc_no": nP["doc_no"], "area": _pds_area(con, pid, nP["doc_no"]), "old_rev": oP.get("rev", ""), "new_rev": nP.get("rev", ""),
                          "old_name": od["filename"], "new_name": nd["filename"], "result": _pds_cmp(con, pid, oP, nP)})
-        return (pdsrev.workbook(docs, lang) if docs else None), len(docs)
+        return (pdsrev.workbook(docs, lang, _pds_marks(con, pid, "cmp")["m"]) if docs else None), len(docs)
     finally:
         con.close()
 
@@ -1559,7 +1564,9 @@ def _pr_one(con, pid, dn: str, prv, lat, fin, xs=None) -> dict:
             "files": [x[0]["filename"] if x else "" for x in (prv, lat, fin)],
             "prev_doc_no": prv[1].get("doc_no") or "",
             "choices": [{"id": d["id"], "rev": P.get("rev", ""), "filename": d["filename"], "uploaded_at": d.get("uploaded_at") or ""} for d, P in xs],
-            "missing": fin[1].get("missing", []), "review": R}
+            "missing": fin[1].get("missing", []), "review": R,
+            "idents": [_doc_ident(x[0]) if x else None for x in (prv, lat, fin)],
+            "check": pdsrev.pair_check(_doc_ident(prv[0]), _doc_ident(lat[0]) if lat else None, _doc_ident(fin[0]))}
 
 
 def _pr_pairs(con, pid, pairs: list, doc_no: str = "") -> list[dict]:
@@ -1614,8 +1621,15 @@ async def pds_set_put(pid: int, request: Request):
             pairs.append([a, m if m not in (a, f) else 0, f])
     con = store.connect()
     try:
+        D = _docs_by_id(con, pid, sorted({v for p in pairs for v in p if v}))
+        checks = [pdsrev.pair_check(_doc_ident(D[a]) if a in D else {}, _doc_ident(D[m]) if m in D else None, _doc_ident(D[f]) if f in D else {})
+                  for a, m, f in pairs]
+        bad = [(i, c["msg"]) for i, cs in enumerate(checks) for c in cs if c["lvl"] == "err"]
+        if bad and not b.get("force"):                         # valve64: the files themselves say the pair is wrong
+            return JSONResponse({"error": "파일 안의 TITLE NO. · REVISION NO. 가 짝과 맞지 않습니다 — " + " / ".join(m for _, m in bad[:3]),
+                                 "checks": checks}, status_code=409)
         rp = ref_pid(con, pid)
-        v = {"pairs": pairs, "by": _user(request), "at": store.now()}
+        v = {"pairs": pairs, "by": _user(request), "at": store.now(), "checks": checks}
         con.execute("INSERT OR REPLACE INTO project_setting(project_id, key, value, by, at) VALUES (?,?,?,?,?)",
                     (rp, "pds.set", json.dumps(v), _user(request), store.now()))
         store.audit(con, rp, None, "pds.set", "pds-set", None, f"검토 세트 {len(pairs)}쌍", _user(request), "")
@@ -1681,6 +1695,71 @@ async def pds_marks_put(pid: int, request: Request):
         con.close()
 
 
+def _first_pages(d) -> tuple[list[str], str]:
+    """The text of the first three pages and their comment boxes (an 'ADVANCE COPY' stamp is often one)."""
+    texts, notes = [], []
+    for i in range(min(3, d.page_count)):
+        texts.append(d[i].get_text())
+        notes += [(a.info or {}).get("content", "") for a in (d[i].annots() or [])]
+    return texts, " ".join(notes)
+
+
+_IDENT: dict = {}                                            # valve64: document id → what the file says it is
+
+
+def _doc_ident(d: dict) -> dict:
+    """ident() of an uploaded PDS (its stored file, read once)."""
+    ck = (d["id"], str(d.get("path") or ""))                 # a data folder of its own (tests · another project root) reuses ids
+    if ck in _IDENT:
+        return _IDENT[ck]
+    x: dict = {"doc_no": "", "rev": "", "rank": None, "label": "Rev.?", "warn": ["파일을 열 수 없음"], "advance": False}
+    try:
+        with extract.PDF_LOCK:
+            f = extract.open_pdf(d["path"])
+            try:
+                texts, notes = _first_pages(f)
+            finally:
+                f.close()
+        x = pdsrev.ident(texts, d.get("filename") or "", notes)
+    except Exception:                                         # noqa: BLE001
+        pass
+    x["key"] = d.get("sha256") or f"id{d['id']}"
+    x["id"] = d["id"]
+    if len(_IDENT) > 5000:
+        _IDENT.clear()
+    _IDENT[ck] = x
+    return x
+
+
+def _docs_by_id(con, pid, ids) -> dict:
+    rp = ref_pid(con, pid)
+    q = ",".join("?" * len(ids)) or "NULL"
+    return {d["id"]: d for d in store.rows(con, f"SELECT id, filename, path, sha256 FROM document WHERE id IN ({q}) AND project_id IN (?,?)", *ids, rp, pid)}
+
+
+@router.get("/api/valve/projects/{pid}/pds/ident")
+def pds_ident(pid: int, ids: str = ""):
+    """valve64: TITLE NO. · REVISION NO. as the uploaded files themselves say (ids = 1,2,3)."""
+    want = [int(v) for v in re.findall(r"\d+", ids)][:200]
+    con = store.connect()
+    try:
+        D = _docs_by_id(con, pid, want)
+    finally:
+        con.close()
+    return {"files": [_doc_ident(D[i]) | {"id": i} for i in want if i in D]}
+
+
+@router.post("/api/valve/projects/{pid}/pds/check")
+async def pds_check(pid: int, request: Request):
+    """valve64: the check of each pair the user matched — pairs [[이전 ident, 중간 ident | null, 최신 ident], …] (from peek / ident)."""
+    b = await request.json()
+    out = []
+    for p in (b.get("pairs") or [])[:500]:
+        p = (list(p) + [None, None, None])[:3]
+        out.append(pdsrev.pair_check(p[0] or {}, p[1] or None, p[2] or {}))
+    return {"checks": out}
+
+
 @router.post("/api/valve/projects/{pid}/pds/peek")
 async def pds_peek(pid: int, files: list[UploadFile] = File(...)):
     """valve62: what a PDS PDF is before it is uploaded — its document number · Rev. · title (first pages only, nothing kept),
@@ -1704,9 +1783,8 @@ async def pds_peek(pid: int, files: list[UploadFile] = File(...)):
                 if d.needs_pass and not d.authenticate(""):
                     x["error"] = "암호가 걸린 PDF"
                 else:
-                    texts = [d[i].get_text() for i in range(min(3, d.page_count))]
-                    m = extract._ANY_DOC_RE.search(texts[0]) if texts else None
-                    x.update(pages=d.page_count, doc_no=m.group(0) if m else "", rev=pdsrev.rev_of(texts, name), title=pdsrev.title_of(texts))
+                    texts, notes = _first_pages(d)
+                    x.update(pdsrev.ident(texts, name, notes), pages=d.page_count, title=pdsrev.title_of(texts), key=sha)
         except Exception:                                 # noqa: BLE001
             x["error"] = "PDF 를 열 수 없습니다"
         out.append(x)
@@ -1720,8 +1798,8 @@ def _pr_labels(*xs) -> list[str]:
         if not x:
             out.append("")
             continue
-        t = f"Rev.{x[1].get('rev') or '?'}"
-        if re.search(r"advance", x[0]["filename"] or "", re.I):
+        t = f"Rev.{x[1].get('rev') or _doc_ident(x[0]).get('rev') or '?'}"
+        if _doc_ident(x[0]).get("advance"):                  # valve64: an 'ADVANCE COPY' mark in the file (else its name)
             t += " Adv."
         elif t in out:
             t += f" ({(x[0].get('uploaded_at') or '')[:10] or x[0]['id']})"
@@ -1749,7 +1827,7 @@ def pds_review(pid: int, doc_no: str = "", sel: str = ""):
                 for k, v in c.items():
                     t[k] += v
         return {"fields": [{"key": k, "label": h} for k, h in pdsrev.FIELDS], "finals": list(prreview.FINALS), "by_body": tot,
-                "documents": [{k: d[k] for k in ("doc_no", "area", "title", "revs", "ids", "files", "choices", "missing", "prev_doc_no")} | {
+                "documents": [{k: d[k] for k in ("doc_no", "area", "title", "revs", "ids", "files", "choices", "missing", "prev_doc_no", "idents", "check")} | {
                     "counts": d["review"]["counts"], "by_body": prreview.counts_by_body(d["review"]["items"]),
                     "items": [_pr_item(x) for x in d["review"]["items"]]} for d in docs]}
     finally:

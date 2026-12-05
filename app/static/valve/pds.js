@@ -382,7 +382,9 @@ async function renderReview(keep) {
       ${docs.map(d => `<tr><td><b>${esc(d.doc_no)}</b>${d.title ? `<div class="soft">${esc(short(d.title) || d.title.slice(0, 50))}</div>` : ''}</td><td>${d.area ? `<span class="parea">${esc(d.area)}</span>` : ''}</td>
         ${[0, 1, 2].map(k => `<td><select data-rs="${esc(d.doc_no)}" data-k="${k}" ${P.useSet && P.hasSet ? 'disabled title="검토 세트 — 비교 검토 준비에서 매칭을 바꿉니다"' : ''}>${opt(d, k)}</select>${k === 0 && d.prev_doc_no && d.prev_doc_no !== d.doc_no ? `<div class="soft">이전 번호 ${esc(d.prev_doc_no)}</div>` : ''}</td>`).join('')}
         <td>${d.missing.length ? d.missing.map(t => `<span class="pst st-h">${esc(t)}</span>`).join(' ') : '<span class="soft">없음</span>'}</td>
-        <td class="mono">${d.counts.prev_tags} → ${d.counts.final_tags}</td></tr>`).join('')}</tbody></table></div>
+        <td class="mono">${d.counts.prev_tags} → ${d.counts.final_tags}</td></tr>
+        <tr class="pchkrow"><td colspan="7" title="파일 안의 TITLE NO. · REVISION NO. 로 확인한 결과 (파일 이름이 아니라)">${(d.idents || []).map((x, k) => x ? `<span class="pidn">${['이전', '중간', '최종'][k]} <b>${esc(x.doc_no || '?')}</b> ${esc(x.label || '')}</span>` : '').join(' → ')}
+          ${(d.check || []).map(c => `<span class="pck pck-${c.lvl}">${{ ok: '✓', warn: '⚠', err: '✕' }[c.lvl]} ${esc(c.msg)}</span>`).join(' ')}</td></tr>`).join('')}</tbody></table></div>
     <div class="prbody">${['', ...bodies].map(b => `<button data-body="${esc(b)}" class="${P.body === b ? 'on' : ''}">${b ? esc(b) : '전체 Body'} <b>${b ? by[b].live : items.filter(i => i.final !== 'Delete').length}</b></button>`).join('')}
       <span class="soft">Body 별 최종 수량 (삭제 제외) — HOLD 의 Body 는 유사 Tag 기준</span></div>
     <div class="pkpis prk">${kpi('이전 수량', T.prev, docs.map(d => d.revs[0]).filter((v, i, a) => a.indexOf(v) === i).join(' · '))}
@@ -531,24 +533,24 @@ buildMenu();
 /* ── 비교 검토 준비 — valve62 (user 2026-12-05: '이전 pdf 넣는 곳과 최신 pdf 넣는 곳 · 여러 개를 넣으면 우선 list · 검토 시작을
    누르면 검토 · 사용자가 비교 대상을 서로 매칭'): files are only listed (their number · Rev. read from the first pages, nothing
    stored) until 검토 시작 — then the new ones are uploaded and the matched pairs become the 검토 세트 of 최종 검토 ──────────── */
-P.stg = { old: [], new: [] }; P.mt = {};
+P.stg = { old: [], new: [] }; P.mt = {}; P.ack = {};
 let FK = 0;
-const revRank = f => { const r = String(f.rev || '').toUpperCase(), adv = /advance/i.test(f.name) ? 0.5 : 0;
-  const n = /^\d+$/.test(r) ? 100 + +r : /^[A-Z]$/.test(r) ? r.charCodeAt(0) - 64 : /^[A-Z]\d+$/.test(r) ? r.charCodeAt(0) - 64 + +r.slice(1) / 100 : 50;
-  return n + adv + (f.id || 0) / 1e9; };
+// valve64: the order is what the FILE says (TITLE NO. · REVISION NO. read by the server: rank), never its name alone
+const rankOf = f => f.rank ?? 50;
 const fileOf = k => P.stg.old.find(f => f.k === k) || P.stg.new.find(f => f.k === k);
-const flab = f => `${f.doc_no || '(문서 번호 못 읽음)'} · Rev.${f.rev || '?'} · ${f.name}`;
+const flab = f => `${f.doc_no || '(TITLE NO. 못 읽음)'} · ${f.label || 'Rev.' + (f.rev || '?')} · ${f.name}`;
+const identOf = f => f && { key: f.key, doc_no: f.doc_no, rev: f.rev, rank: f.rank, label: f.label, advance: f.advance, warn: f.warn || [] };
 function plan() {
-  const N = P.stg.new.filter(f => !f.err), O = P.stg.old.filter(f => !f.err), grp = {};
+  const N = P.stg.new.filter(f => !f.err && !f.busy), O = P.stg.old.filter(f => !f.err && !f.busy), grp = {};
   N.forEach(f => (grp[f.doc_no || '#' + f.k] ||= []).push(f));
-  Object.values(grp).forEach(g => g.sort((a, b) => revRank(b) - revRank(a)));
+  Object.values(grp).forEach(g => g.sort((a, b) => rankOf(b) - rankOf(a)));
   const auto = f => { const g = grp[f.doc_no || '#' + f.k]; return g[0] === f && g[1] ? g[1].k : ''; };
   const midOf = f => { const o = P.mt[f.k]; return o && 'mid' in o ? o.mid : auto(f); };
   const mids = new Set(N.map(midOf).filter(Boolean));
   const rows = N.filter(f => !mids.has(f.k)).map(f => {
-    const o = P.mt[f.k] || {}, same = O.filter(x => x.doc_no && x.doc_no === f.doc_no).sort((a, b) => revRank(b) - revRank(a));
-    const prevK = 'prev' in o ? o.prev : (same[0]?.k || ''), midK = midOf(f);
-    return { fin: f, prev: fileOf(prevK) || null, mid: fileOf(midK) || null, how: 'prev' in o || 'mid' in o ? 'user' : prevK ? 'auto' : 'none', off: !!o.off };
+    const o = P.mt[f.k] || {}, same = O.filter(x => x.doc_no && x.doc_no === f.doc_no).sort((a, b) => rankOf(b) - rankOf(a));
+    const prevK = 'prev' in o ? o.prev : (same.find(x => rankOf(x) < rankOf(f)) || same[same.length - 1])?.k || '';
+    return { fin: f, prev: fileOf(prevK) || null, mid: fileOf(midOf(f)) || null, how: 'prev' in o || 'mid' in o ? 'user' : prevK ? 'auto' : 'none', off: !!o.off };
   });
   const used = new Set(rows.filter(r => !r.off).flatMap(r => [r.prev?.k, r.mid?.k]));
   return { rows, lone: O.filter(f => !used.has(f.k)) };
@@ -557,84 +559,144 @@ async function addFiles(side, files) {
   const xs = [...files].filter(f => /\.pdf$/i.test(f.name));
   if (xs.length < files.length) toast('PDF 만 넣을 수 있습니다 — PDF 가 아닌 파일은 뺐습니다', 1);
   if (!xs.length) return;
-  const its = xs.map(file => ({ k: 'f' + (++FK), side, file, name: file.name, size: file.size, doc_no: '', rev: '', id: null, st: '확인 중', err: '' }));
+  const its = xs.map(file => ({ k: 'f' + (++FK), side, file, name: file.name, size: file.size, doc_no: '', rev: '', id: null, st: '파일 안의 TITLE NO. · REV. 읽는 중…', busy: true, err: '', fresh: true }));
   P.stg[side].push(...its); renderPin();
   const fd = new FormData(); xs.forEach(f => fd.append('files', f, f.name));
   try {
     const j = await api('POST', `/projects/${S.pid}/pds/peek`, fd);
-    j.files.forEach((r, n) => Object.assign(its[n], { doc_no: r.doc_no, rev: r.rev, title: r.title, id: r.id, err: r.error,
-      st: r.error || (r.id ? '이미 올라온 파일 (다시 올리지 않음)' : '대기 — 검토 시작 때 올림') }));
-  } catch (e) { its.forEach(f => { f.err = e.message; f.st = e.message; }); }
+    j.files.forEach((r, n) => Object.assign(its[n], r, { busy: false, err: r.error, st: r.error || (r.id ? '이미 올라온 파일 — 다시 올리지 않음' : '대기 — 검토 시작 때 올림') }));
+  } catch (e) { its.forEach(f => { f.busy = false; f.err = e.message; f.st = e.message; }); }
   renderPin();
 }
+async function addUploaded(side, ids, names = {}) {
+  const its = ids.map(id => ({ k: 'f' + (++FK), side, file: null, name: names[id] || '', id, st: '읽는 중…', busy: true, err: '', fresh: true }));
+  P.stg[side].push(...its); renderPin();
+  try { const j = await api('GET', `/projects/${S.pid}/pds/ident?ids=${ids.join(',')}`);
+    its.forEach(f => { const r = j.files.find(x => x.id === f.id) || {}; Object.assign(f, r, { name: f.name, busy: false, st: '이미 올린 파일' }); }); }
+  catch (e) { its.forEach(f => { f.busy = false; f.err = e.message; f.st = e.message; }); }
+  renderPin();
+}
+const moveFile = (k, side) => { const f = fileOf(k); if (!f || f.side === side) return;
+  P.stg[f.side] = P.stg[f.side].filter(x => x !== f); f.side = side; f.fresh = true; P.stg[side].push(f);
+  Object.values(P.mt).forEach(o => { if (o.prev === k) delete o.prev; if (o.mid === k) delete o.mid; }); delete P.mt[k];
+  toast(`${f.name} → ${side === 'old' ? '이전' : '최신'} Rev. 쪽으로 옮김`); renderPin(); };
 async function renderPin() {
   const el = $('#v-pin');
-  const [sm, set] = await Promise.all([getSum(true), api('GET', `/projects/${S.pid}/pds/set`)]);
-  const { rows, lone } = plan();
+  const { rows, lone } = plan(), act = rows.filter(r => !r.off);
+  const [sm, set, ck] = await Promise.all([getSum(true), api('GET', `/projects/${S.pid}/pds/set`),
+    act.length ? api('POST', `/projects/${S.pid}/pds/check`, { pairs: act.map(r => [identOf(r.prev), identOf(r.mid), identOf(r.fin)]) }) : { checks: [] }]);
+  act.forEach((r, n) => { r.chk = r.prev ? ck.checks[n] : [{ lvl: 'err', msg: '이전 Rev. 파일을 고르세요 (목록에서 끌어다 놓거나 고르기)' }]; });
+  const sig = r => `${r.fin.k}|${r.prev?.k}|${r.mid?.k}|` + r.chk.filter(c => c.lvl === 'warn').map(c => c.msg).join('/');
+  act.forEach(r => { r.err = r.chk.some(c => c.lvl === 'err'); r.warn = r.chk.some(c => c.lvl === 'warn'); r.acked = !r.warn || !!P.ack[sig(r)]; });
+  const ok = act.filter(r => !r.err && r.acked), need = act.filter(r => !r.err && !r.acked).length, bad = act.filter(r => r.err).length;
   const up = sm.documents.flatMap(d => d.revs.map(r => ({ ...r, doc_no: d.doc_no })));
+  const src = (f, k) => { const s = f[k + '_src'] || ''; return s ? `<i class="psrc ${s === '파일 안' || s === '바닥글' || s === '표제란' ? 'in' : 'nm'}" title="${s === '파일 이름' ? '파일 안에서 못 읽어 파일 이름에서 가져옴' : '파일 안 (' + s + ') 에서 읽음'}">${s === '파일 이름' ? '이름' : '파일 안'}</i>` : ''; };
   const zone = (side, h, sub) => {
     const L = P.stg[side], have = new Set(L.map(f => f.id).filter(Boolean));
-    return `<div class="card"><div class="pdrop ${side === 'old' ? 'p-old' : ''}" data-drop="${side}"><h3>${h}</h3><div class="soft">${sub}</div>
+    return `<div class="card pzone" data-zone="${side}"><div class="pdrop ${side === 'old' ? 'p-old' : ''}" data-drop="${side}"><h3>${h}</h3><div class="soft">${sub}</div>
         <div class="soft">여러 개를 한꺼번에 — 끌어다 놓거나 눌러서 고르기 · 넣기만 하고 검토는 <b>검토 시작</b> 을 누를 때</div>
         <input type="file" accept=".pdf" multiple hidden data-in="${side}"></div>
       <div class="ptools" style="margin-top:6px"><select data-pick="${side}"><option value="">＋ 이미 올린 PDS 에서 넣기…</option>${up.filter(r => !have.has(r.id)).map(r => `<option value="${r.id}">${esc(r.doc_no)} · Rev.${esc(r.rev || '?')} · ${esc(r.filename)}</option>`).join('')}</select>
-        ${L.length ? `<button data-clrz="${side}">목록 비우기</button>` : ''}<span class="soft">${L.length}개</span></div>
-      <div class="pfiles">${L.length ? `<table class="t"><thead><tr><th>파일</th><th>문서 번호</th><th>Rev.</th><th>상태</th><th></th></tr></thead><tbody>${L.map(f => `<tr>
-        <td title="${esc(f.title || '')}">${esc(f.name)}</td><td class="mono">${esc(f.doc_no || '')}</td><td>${esc(f.rev || '')}</td>
-        <td class="${f.err ? 'pf-err' : f.id ? 'pf-old' : ''}">${esc(f.st)}</td><td><button class="xx" data-rm="${f.k}" title="목록에서 빼기">✕</button></td></tr>`).join('')}</tbody></table>` : '<div class="soft" style="padding:8px">아직 없음</div>'}</div></div>`;
+        ${L.length ? `<button data-clrz="${side}">목록 비우기</button>` : ''}<span class="soft">${L.length}개 · 줄을 끌어 다른 쪽이나 매칭 표에 놓을 수 있습니다</span></div>
+      <div class="pfiles">${L.length ? `<table class="t"><thead><tr><th></th><th>파일</th><th>TITLE NO.</th><th>REV.</th><th>상태</th><th></th></tr></thead><tbody>${L.map(f => `<tr draggable="${f.busy || f.err ? 'false' : 'true'}" data-fk="${f.k}" class="${f.fresh ? 'pnew' : ''}${f.busy ? ' pbusy' : ''}">
+        <td class="pgrip" title="끌어서 옮기기">⋮⋮</td>
+        <td title="${esc(f.title || f.name)}"><a href="#" data-view="${f.k}" title="PDF 보기 (새 탭)">${esc(f.name || '')}</a></td>
+        <td class="mono">${f.busy ? '<span class="pspin"></span>' : esc(f.doc_no || '—')} ${f.busy ? '' : src(f, 'doc')}</td>
+        <td><b>${f.busy ? '' : esc(f.label || '')}</b> ${f.busy ? '' : src(f, 'rev')}</td>
+        <td class="${f.err ? 'pf-err' : f.id ? 'pf-old' : ''}">${esc(f.st)}${(f.warn || []).length ? ` <span class="pwarn" title="${esc(f.warn.join('\n'))}">⚠ ${f.warn.length}</span>` : ''}${f.prog != null ? `<div class="pbar"><i style="width:${f.prog}%"></i></div>` : ''}</td>
+        <td class="pact"><button class="xx" data-mv="${f.k}" title="${side === 'old' ? '최신' : '이전'} Rev. 쪽으로 옮기기">${side === 'old' ? '→' : '←'}</button><button class="xx" data-rm="${f.k}" title="목록에서 빼기">✕</button></td></tr>`).join('')}</tbody></table>`
+        : '<div class="soft pempty">아직 없음 — 위 칸에 PDF 를 놓으세요</div>'}</div></div>`;
   };
-  const optF = (L, cur, none) => `<option value="">${none}</option>` + L.filter(f => !f.err).map(f => `<option value="${f.k}" ${cur && cur.k === f.k ? 'selected' : ''}>${esc(flab(f))}</option>`).join('');
-  const HOW = { auto: ['pm-auto', '자동 (같은 문서 번호)'], user: ['pm-user', '사용자 지정'], none: ['pm-none', '짝 없음 — 이전 파일을 고르세요'] };
-  const ok = rows.filter(r => !r.off && r.prev);
-  el.innerHTML = `<div class="vh"><h2>비교 검토 준비</h2><span class="soft">① 이전 · 최신 PDF 넣기 → ② 목록 · 매칭 확인 (바꿀 수 있음) → ③ 검토 시작 → 최종 검토 화면</span></div>
+  const optF = (L, cur, none) => `<option value="">${none}</option>` + L.filter(f => !f.err && !f.busy).map(f => `<option value="${f.k}" ${cur && cur.k === f.k ? 'selected' : ''}>${esc(flab(f))}</option>`).join('');
+  const HOW = { auto: ['pm-auto', '자동'], user: ['pm-user', '사용자 지정'], none: ['pm-none', '짝 없음'] };
+  const chk = r => r.off ? '<span class="soft">검토에서 뺌</span>' : r.chk.map(c => `<div class="pck pck-${c.lvl}">${{ ok: '✓', warn: '⚠', err: '✕' }[c.lvl]} ${esc(c.msg)}${c.fix === 'swap' ? ` <button data-swap="${r.fin.k}" title="이 두 파일의 이전 · 최신 칸을 바꿉니다">⇄ 이전 · 최신 바꾸기</button>` : ''}</div>`).join('')
+    + (r.warn && !r.err ? `<label class="pack"><input type="checkbox" data-ack="${esc(sig(r))}" ${r.acked ? 'checked' : ''}> 위 내용을 확인했습니다 — 이대로 비교</label>` : '');
+  const side = (f, cls) => f ? `<div class="pside ${cls}"><b>${esc(f.doc_no || '(TITLE NO. ?)')}</b> <span class="prev">${esc(f.label || '')}</span><div class="soft">${esc(f.name)}</div></div>` : '';
+  el.innerHTML = `<div class="vh"><h2>비교 검토 준비</h2><span class="soft">① 이전 · 최신 PDF 넣기 → ② 매칭 확인 (파일 안의 TITLE NO. · REV. 로 확인) → ③ 검토 시작</span></div>
     ${set.pairs?.length ? `<div class="card pset"><b>지금 검토 세트</b> ${set.pairs.length}쌍 <span class="soft">${esc(set.by || '')} ${esc(day(set.at))}</span><span class="sp"></span>
       <button data-goprv>최종 검토에서 보기</button><button data-unset title="세트를 지우면 최종 검토는 올린 PDS 전체를 문서 번호끼리 비교합니다">세트 지우기</button></div>` : ''}
-    <div class="pin2">${zone('old', '① 이전 Rev. PDF (비교 기준)', '예: Rev.B — 이 Rev. 을 기준으로 바뀐 값을 찾습니다')}${zone('new', '① 최신 Rev. PDF (검토 대상)', '예: Rev.0 · Advance Copy — 같은 번호가 둘이면 앞 Rev. 은 중간 Rev. 으로')}</div>
-    <div class="card"><h3 style="margin:0 0 6px">② 비교 대상 매칭 <span class="soft" style="font-weight:400">— 같은 문서 번호끼리 자동으로 짝짓습니다. 번호가 바뀐 PDS 는 이전 파일을 직접 고르세요</span></h3>
-      ${rows.length ? `<table class="t pmatch"><thead><tr><th>검토</th><th>최신 Rev. 파일</th><th></th><th>이전 Rev. 파일 (비교 기준)</th><th>중간 Rev. (있으면)</th><th>매칭</th></tr></thead><tbody>
-        ${rows.map(r => `<tr class="${r.off ? 'off' : ''}"><td><input type="checkbox" data-on="${r.fin.k}" ${r.off ? '' : 'checked'}></td>
-          <td><b>${esc(r.fin.doc_no || '(번호 없음)')}</b> · Rev.${esc(r.fin.rev || '?')}<div class="soft">${esc(r.fin.name)}</div></td><td>⇆</td>
-          <td><select data-mp="${r.fin.k}">${optF(P.stg.old, r.prev, '— 고르기 —')}</select></td>
-          <td><select data-mm="${r.fin.k}">${optF([...P.stg.new.filter(f => f !== r.fin), ...P.stg.old], r.mid, '— 없음 —')}</select></td>
-          <td class="${HOW[r.how][0]}">${r.how === 'user' && !r.prev ? '짝 없음' : HOW[r.how][1]}</td></tr>`).join('')}</tbody></table>`
+    <div class="pin2">${zone('old', '① 이전 Rev. PDF (비교 기준)', '예: Rev.B — 이 Rev. 을 기준으로 바뀐 값을 찾습니다')}${zone('new', '① 최신 Rev. PDF (검토 대상)', '예: Rev.0 · Advance Copy — 같은 TITLE NO. 가 둘이면 앞 Rev. 은 중간 Rev. 으로')}</div>
+    <div class="card"><h3 style="margin:0 0 6px">② 비교 대상 매칭 <span class="soft" style="font-weight:400">— 파일 안의 TITLE NO. 가 같은 것끼리 자동으로 짝짓고, REVISION NO. 순서를 확인합니다. 바꾸려면 고르거나 이전 파일 줄을 끌어다 놓으세요</span></h3>
+      ${rows.length ? `<table class="t pmatch"><thead><tr><th>검토</th><th>최신 Rev. (검토 대상)</th><th></th><th>이전 Rev. (비교 기준)</th><th>중간 Rev. (있으면)</th><th>확인 결과</th></tr></thead><tbody>
+        ${rows.map(r => `<tr class="${r.off ? 'off' : r.err ? 'pm-err' : r.warn && !r.acked ? 'pm-warn' : 'pm-ok'}" data-row="${r.fin.k}" data-ks="${[r.fin.k, r.prev?.k, r.mid?.k].filter(Boolean).join(' ')}">
+          <td><input type="checkbox" data-on="${r.fin.k}" ${r.off ? '' : 'checked'} title="이 짝을 검토에 넣기"></td>
+          <td>${side(r.fin, 'pnewf')}</td><td class="parrow">⇆<div class="soft ${HOW[r.how][0]}">${HOW[r.how][1]}</div></td>
+          <td class="pdropc" data-dropprev="${r.fin.k}">${side(r.prev, 'poldf')}<select data-mp="${r.fin.k}">${optF(P.stg.old, r.prev, '— 이전 파일 고르기 —')}</select></td>
+          <td><select data-mm="${r.fin.k}">${optF([...P.stg.new.filter(f => f !== r.fin), ...P.stg.old], r.mid, '— 없음 —')}</select>${r.mid ? side(r.mid, 'pmidf') : ''}</td>
+          <td class="pchk">${chk(r)}</td></tr>`).join('')}</tbody></table>`
         : '<div class="soft">최신 Rev. PDF 를 넣으면 여기에 짝이 나옵니다.</div>'}
-      ${lone.length ? `<div class="soft" style="margin-top:6px">짝 없는 이전 파일: ${lone.map(f => esc(flab(f))).join(' · ')}</div>` : ''}</div>
-    <div class="pstart"><button class="pbig pri pgo" data-go ${ok.length ? '' : 'disabled'}>▶ 검토 시작 (${ok.length}쌍)</button><span class="soft" data-gost>${ok.length ? '새 파일을 올리고 읽은 뒤 최종 검토 화면으로 갑니다' : ''}</span></div>`;
+      ${lone.length ? `<div class="soft" style="margin-top:6px">짝 없는 이전 파일: ${lone.map(f => `<span class="plone" draggable="true" data-fk="${f.k}">${esc(flab(f))}</span>`).join(' ')}</div>` : ''}</div>
+    <div class="pstart"><button class="pbig pri pgo" data-go ${ok.length && !bad && !need ? '' : 'disabled'}>▶ 검토 시작 (${ok.length}쌍)</button>
+      <span class="soft" data-gost>${bad ? `<b class="pf-err">✕ ${bad}쌍 — 파일 안의 TITLE NO. · REV. 가 짝과 맞지 않습니다 (빨간 줄)</b> ` : ''}${need ? `<b class="pwarn">⚠ ${need}쌍 확인 필요</b> ` : ''}${ok.length && !bad && !need ? '새 파일을 올리고 읽은 뒤 최종 검토 화면으로 갑니다' : ''}</span></div>`;
+  P.stg.old.concat(P.stg.new).forEach(f => { f.fresh = false; });
   $$('[data-drop]', el).forEach(z => {
     const inp = $('[data-in]', z);
     z.onclick = e => { if (e.target !== inp) inp.click(); };
     inp.onchange = () => { addFiles(z.dataset.drop, inp.files); inp.value = ''; };
-    z.ondragover = e => { e.preventDefault(); z.classList.add('over'); };
-    z.ondragleave = () => z.classList.remove('over');
-    z.ondrop = e => { e.preventDefault(); z.classList.remove('over'); addFiles(z.dataset.drop, e.dataTransfer.files); };
   });
-  $$('[data-pick]', el).forEach(s => s.onchange = () => { const r = up.find(x => x.id === +s.value); if (!r) return;
-    P.stg[s.dataset.pick].push({ k: 'f' + (++FK), side: s.dataset.pick, file: null, name: r.filename, doc_no: r.doc_no, rev: r.rev, id: r.id, st: '이미 올린 파일', err: '' }); renderPin(); });
+  // drag & drop: PDFs from the desktop onto a zone (card) · a listed file onto the other zone · an earlier file onto a match row
+  let drag = '';
+  $$('[data-fk]', el).forEach(tr => { tr.ondragstart = e => { drag = tr.dataset.fk; e.dataTransfer.setData('text/plain', drag); e.dataTransfer.effectAllowed = 'move'; el.classList.add('pdragging'); };
+    tr.ondragend = () => { drag = ''; el.classList.remove('pdragging'); $$('.over', el).forEach(x => x.classList.remove('over')); }; });
+  $$('[data-zone]', el).forEach(z => {
+    z.ondragover = e => { e.preventDefault(); $('.pdrop', z).classList.add('over'); };
+    z.ondragleave = e => { if (!z.contains(e.relatedTarget)) $('.pdrop', z).classList.remove('over'); };
+    z.ondrop = e => { e.preventDefault(); $('.pdrop', z).classList.remove('over');
+      if (drag) moveFile(drag, z.dataset.zone); else if (e.dataTransfer.files.length) addFiles(z.dataset.zone, e.dataTransfer.files); };
+  });
+  $$('[data-dropprev]', el).forEach(c => {
+    c.ondragover = e => { if (drag) { e.preventDefault(); c.classList.add('over'); } };
+    c.ondragleave = () => c.classList.remove('over');
+    c.ondrop = e => { e.preventDefault(); c.classList.remove('over'); const f = fileOf(drag); if (!f) return;
+      if (f.side !== 'old') { P.stg.new = P.stg.new.filter(x => x !== f); f.side = 'old'; P.stg.old.push(f); }
+      (P.mt[c.dataset.dropprev] ||= {}).prev = f.k; toast(`${f.name} → 이전 Rev. 으로 짝지음`); renderPin(); };
+  });
+  // a match row lights its files in the lists (and back)
+  $$('[data-row]', el).forEach(tr => { const ks = tr.dataset.ks.split(' ');
+    tr.onmouseenter = () => ks.forEach(k => $(`tr[data-fk="${k}"]`, el)?.classList.add('phl'));
+    tr.onmouseleave = () => $$('.phl', el).forEach(x => x.classList.remove('phl')); });
+  $$('.pfiles tr[data-fk]', el).forEach(tr => {
+    tr.onmouseenter = () => $$('[data-row]', el).filter(r => r.dataset.ks.split(' ').includes(tr.dataset.fk)).forEach(r => r.classList.add('phl'));
+    tr.onmouseleave = () => $$('.phl', el).forEach(x => x.classList.remove('phl')); });
+  $$('[data-view]', el).forEach(a => a.onclick = e => { e.preventDefault(); const f = fileOf(a.dataset.view);
+    const u = f.id ? `/api/valve/documents/${f.id}/file` : f.file ? URL.createObjectURL(f.file) : ''; if (u) window.open(u, '_blank'); });
+  $$('[data-pick]', el).forEach(s => s.onchange = () => { const r = up.find(x => x.id === +s.value); if (r) addUploaded(s.dataset.pick, [r.id], { [r.id]: r.filename }); });
+  $$('[data-mv]', el).forEach(b => b.onclick = () => { const f = fileOf(b.dataset.mv); moveFile(f.k, f.side === 'old' ? 'new' : 'old'); });
   $$('[data-rm]', el).forEach(b => b.onclick = () => { for (const s of ['old', 'new']) P.stg[s] = P.stg[s].filter(f => f.k !== b.dataset.rm); delete P.mt[b.dataset.rm]; renderPin(); });
   $$('[data-clrz]', el).forEach(b => b.onclick = () => { P.stg[b.dataset.clrz] = []; P.mt = {}; renderPin(); });
   $$('[data-on]', el).forEach(c => c.onchange = () => { (P.mt[c.dataset.on] ||= {}).off = !c.checked; renderPin(); });
   $$('[data-mp]', el).forEach(c => c.onchange = () => { (P.mt[c.dataset.mp] ||= {}).prev = c.value; renderPin(); });
   $$('[data-mm]', el).forEach(c => c.onchange = () => { (P.mt[c.dataset.mm] ||= {}).mid = c.value; renderPin(); });
+  $$('[data-ack]', el).forEach(c => c.onchange = () => { if (c.checked) P.ack[c.dataset.ack] = 1; else delete P.ack[c.dataset.ack]; renderPin(); });
+  $$('[data-swap]', el).forEach(b => b.onclick = () => { const r = rows.find(x => x.fin.k === b.dataset.swap); if (!r?.prev) return;
+    const a = r.prev, f = r.fin;
+    P.stg.old = P.stg.old.filter(x => x !== a); P.stg.new = P.stg.new.filter(x => x !== f);
+    a.side = 'new'; f.side = 'old'; a.fresh = f.fresh = true; P.stg.new.push(a); P.stg.old.push(f);
+    delete P.mt[f.k]; delete P.mt[a.k]; toast(`${a.label} ↔ ${f.label} 바꿈 — 파일 안 REV. 순서대로`); renderPin(); });
   $('[data-goprv]', el)?.addEventListener('click', () => { P.useSet = 1; LS.set('pds.useset', 1); V.go('prv'); });
   $('[data-unset]', el)?.addEventListener('click', async () => { await api('PUT', `/projects/${S.pid}/pds/set`, { pairs: [] }); toast('검토 세트를 지웠습니다 — 최종 검토는 PDS 전체'); renderPin(); });
   $('[data-go]', el).onclick = () => startReview(ok, $('[data-gost]', el), $('[data-go]', el));
 }
 async function startReview(rows, st, btn) {
   btn.disabled = true;
+  const paint = () => { $$('#v-pin .pfiles tr[data-fk]').forEach(tr => { const f = fileOf(tr.dataset.fk); if (!f) return;
+    const c = tr.children[4]; c.innerHTML = `${esc(f.st)}${f.prog != null ? `<div class="pbar"><i style="width:${f.prog}%"></i></div>` : ''}`; }); };
   try {
     const need = [...new Set(rows.flatMap(r => [r.fin, r.prev, r.mid]).filter(f => f && !f.id && f.file))];
+    need.forEach(f => { f.st = '올릴 차례'; f.prog = 0; }); paint();
     for (let n = 0; n < need.length; n++) {
-      const f = need[n]; st.textContent = `올리는 중 ${n + 1}/${need.length} — ${f.name}`;
+      const f = need[n]; st.textContent = `올리는 중 ${n + 1}/${need.length} — ${f.name}`; f.st = '올리는 중'; f.prog = 30; paint();
       const fd = new FormData(); fd.append('kind', 'process'); fd.append('files', f.file, f.name);
       const j = await api('POST', `/projects/${S.pid}/upload`, fd);
-      f.jid = j.id; f.id = (j.ids || [])[0] || null; f.st = '읽는 중';
+      f.jid = j.id; f.id = (j.ids || [])[0] || null; f.st = '읽는 중'; f.prog = 60; paint();
     }
     for (let t = 0; need.some(f => f.jid && !f.done); t++) {
       for (const f of need.filter(x => x.jid && !x.done)) {
         const j = await api('GET', `/jobs/${f.jid}`);
-        if (j.status !== 'running') { f.done = true; f.st = j.status === 'done' ? '올림' : `오류 — ${(j.errors || []).join(' ') || j.status}`; }
+        if (j.status !== 'running') { f.done = true; f.prog = 100; f.st = j.status === 'done' ? '✓ 올림 · 읽음' : `오류 — ${(j.errors || []).join(' ') || j.status}`; }
+        else f.prog = Math.min(95, 60 + Math.round(35 * (j.done || 0) / Math.max(1, j.total || 1)));
       }
-      st.textContent = `PDF 읽는 중 ${need.filter(f => f.done).length}/${need.length}`;
+      paint(); st.textContent = `PDF 읽는 중 ${need.filter(f => f.done).length}/${need.length}`;
       if (need.some(f => !f.done)) await new Promise(r => setTimeout(r, 500));
       if (t > 1200) throw new Error('읽기가 너무 오래 걸립니다 — PDS 올리기 화면에서 상태를 확인하세요');
     }
@@ -645,6 +707,7 @@ async function startReview(rows, st, btn) {
     toast(`검토 세트 ${pairs.length}쌍 — 최종 검토를 엽니다`); V.go('prv');
   } catch (e) { toast(e.message, 1); st.textContent = e.message; btn.disabled = false; }
 }
+
 
 const RUN = { pin: renderPin, pdash: renderDash, prv: renderReview, psum: renderSum, ptags: renderTags, pcmp: renderCmp };
 window.PDS = { changed() { if (S.view === 'prv') renderReview(true); else if (S.view === 'pin') renderPin(); },
