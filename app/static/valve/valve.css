@@ -1169,3 +1169,11 @@ table.xgt th .xgf.on { background: #2f5597; color: #fff; border-color: #2f5597; 
 .plone { display: inline-block; padding: 1px 6px; margin: 2px; background: #ededed; border-radius: 3px; cursor: grab; }
 .pstart .pgo:disabled { opacity: .5; cursor: not-allowed; }
 .prsel tr.pchkrow td { font-size: 12px; padding-top: 0; border-top: 0; } .prsel .pidn { color: #595959; } .prsel .pchkrow .pck { margin-left: 10px; }
+/* valve64 hotfix (orchestrator 2026-12-05: inside the dashboard iframe, ~1330px) — the 최종 검토 document table at a narrow width */
+.prsel .prscroll { overflow-x: auto; }
+.prsel table.t { width: 100%; }
+.prsel td.prdoc { min-width: 190px; max-width: 300px; }
+.prsel td.prdoc .soft { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: normal; }
+.prsel td.prrev { min-width: 140px; } .prsel td.prrev select { width: 100%; min-width: 130px; max-width: 240px; text-overflow: ellipsis; }
+.prsel thead th { white-space: nowrap; vertical-align: bottom; }
+.prsel td.mono { white-space: nowrap; }
