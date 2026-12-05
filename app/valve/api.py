@@ -843,7 +843,7 @@ def _rules_fingerprint() -> str:
 
 
 _RULES_FP = _rules_fingerprint()
-VERSION = "valve61"                       # shown in Settings › 정보 and the footer; bump with every package
+VERSION = "valve62"                       # shown in Settings › 정보 and the footer; bump with every package
 
 
 @router.get("/api/valve/version")
@@ -947,7 +947,8 @@ async def upload(pid: int, request: Request, kind: str = Form(...), files: list[
         return _err("올릴 파일이 없습니다 — " + "; ".join(skipped) if skipped else "올릴 파일이 없습니다")
     jid = uuid.uuid4().hex[:12]
     _JOBS[jid] = {"id": jid, "status": "running", "done": 0, "total": sum(max(1, it[4]) for it in items),
-                  "msg": "", "file": "", "errors": [], "skipped": skipped, "warn": "", "base": _base(request), "exports": []}
+                  "msg": "", "file": "", "errors": [], "skipped": skipped, "warn": "", "base": _base(request), "exports": [],
+                  "ids": [it[0] for it in items]}                # valve62: the PDS 검토 준비 pairs the new rows
     threading.Thread(target=_process, args=(jid, pid, items, by), daemon=True).start()
     return _JOBS[jid]
 
@@ -1520,10 +1521,14 @@ def _pr_docs_build(con, pid, doc_no: str = "", sel: str = "") -> list[dict]:
     """Every PDS number with two Revs. or more (or the one asked): 이전 = the oldest upload, 최종 = the newest, 최신 = the one
     before the newest (when there are three or more).  sel = JSON {doc_no: [이전 id, 최신 id | 0, 최종 id]} — the user's pick."""
     from app.valve import prreview
+    if sel == "set":                                          # valve62: the 검토 세트 the user matched (PDS 검토 준비)
+        sel = json.dumps(_pds_set(con, pid).get("pairs") or [])
     try:
         pick = json.loads(sel) if sel else {}
     except ValueError:
         pick = {}
+    if isinstance(pick, list):
+        return _pr_pairs(con, pid, pick, doc_no)
     out = []
     for dn, xs in sorted(_pds_groups(con, pid).items()):
         if (doc_no and dn != doc_no) or len(xs) < 2:
@@ -1540,14 +1545,116 @@ def _pr_docs_build(con, pid, doc_no: str = "", sel: str = "") -> list[dict]:
             lat = by.get(p[1]) if p[1] else None
         else:
             lat = next((x for x in xs if x[0]["id"] < fin[0]["id"] and x[0]["id"] > prv[0]["id"]), None)
-        R = prreview.review(prv[1], lat[1] if lat else None, fin[1], _pds_links(con, pid, dn), _pds_sims(con, pid, dn))
-        out.append({"doc_no": dn, "area": _pds_area(con, pid, dn), "title": fin[1].get("title", ""),
-                    "revs": _pr_labels(prv, lat, fin),
-                    "ids": [x[0]["id"] if x else None for x in (prv, lat, fin)],
-                    "files": [x[0]["filename"] if x else "" for x in (prv, lat, fin)],
-                    "choices": [{"id": d["id"], "rev": P.get("rev", ""), "filename": d["filename"], "uploaded_at": d.get("uploaded_at") or ""} for d, P in xs],
-                    "missing": fin[1].get("missing", []), "review": R})
+        out.append(_pr_one(con, pid, dn, prv, lat, fin, xs))
     return out
+
+
+def _pr_one(con, pid, dn: str, prv, lat, fin, xs=None) -> dict:
+    from app.valve import prreview
+    R = prreview.review(prv[1], lat[1] if lat else None, fin[1], _pds_links(con, pid, dn), _pds_sims(con, pid, dn))
+    xs = xs or [x for x in (fin, lat, prv) if x]
+    return {"doc_no": dn, "area": _pds_area(con, pid, dn), "title": fin[1].get("title", ""),
+            "revs": _pr_labels(prv, lat, fin),
+            "ids": [x[0]["id"] if x else None for x in (prv, lat, fin)],
+            "files": [x[0]["filename"] if x else "" for x in (prv, lat, fin)],
+            "prev_doc_no": prv[1].get("doc_no") or "",
+            "choices": [{"id": d["id"], "rev": P.get("rev", ""), "filename": d["filename"], "uploaded_at": d.get("uploaded_at") or ""} for d, P in xs],
+            "missing": fin[1].get("missing", []), "review": R}
+
+
+def _pr_pairs(con, pid, pairs: list, doc_no: str = "") -> list[dict]:
+    """valve62 (user 2026-12-05: '사용자가 비교 대상을 서로 매칭'): the user's own pairs [이전 id, 중간 id | 0, 최신 id] — any two
+    uploads, even of different document numbers (a renumbered PDS).  Links · similar tags are kept under the 최신 one's number."""
+    by = {d["id"]: (d, P) for xs in _pds_groups(con, pid).values() for d, P in xs}
+    out = []
+    for p in pairs:
+        try:
+            a, m, f = (int(v or 0) for v in (list(p) + [0, 0, 0])[:3])
+        except (TypeError, ValueError):
+            continue
+        prv, lat, fin = by.get(a), by.get(m) if m else None, by.get(f)
+        if not prv or not fin or a == f:
+            continue
+        dn = fin[1].get("doc_no") or f"(문서 번호 없음 #{f})"
+        if doc_no and dn != doc_no:
+            continue
+        out.append(_pr_one(con, pid, dn, prv, lat, fin, [x for x in (fin, lat, prv) if x]))
+    return out
+
+
+def _pds_set(con, pid) -> dict:
+    """valve62: the 검토 세트 — {pairs: [[이전, 중간|0, 최신], …], at, by} (PDS 검토 준비 → 검토 시작)."""
+    r = store.one(con, "SELECT value FROM project_setting WHERE project_id=? AND key=?", ref_pid(con, pid), "pds.set")
+    try:
+        return json.loads(r["value"]) if r and r.get("value") else {}
+    except ValueError:
+        return {}
+
+
+@router.get("/api/valve/projects/{pid}/pds/set")
+def pds_set_get(pid: int):
+    con = store.connect()
+    try:
+        return _pds_set(con, pid) or {"pairs": []}
+    finally:
+        con.close()
+
+
+@router.put("/api/valve/projects/{pid}/pds/set")
+async def pds_set_put(pid: int, request: Request):
+    """valve62: save the matched pairs (검토 시작) · pairs [] = back to every PDS by its number."""
+    b = await request.json()
+    pairs = []
+    for p in b.get("pairs") or []:
+        try:
+            a, m, f = (int(v or 0) for v in (list(p) + [0, 0, 0])[:3])
+        except (TypeError, ValueError):
+            return _err("pairs 가 잘못됐습니다")
+        if a and f and a != f:
+            pairs.append([a, m if m not in (a, f) else 0, f])
+    con = store.connect()
+    try:
+        rp = ref_pid(con, pid)
+        v = {"pairs": pairs, "by": _user(request), "at": store.now()}
+        con.execute("INSERT OR REPLACE INTO project_setting(project_id, key, value, by, at) VALUES (?,?,?,?,?)",
+                    (rp, "pds.set", json.dumps(v), _user(request), store.now()))
+        store.audit(con, rp, None, "pds.set", "pds-set", None, f"검토 세트 {len(pairs)}쌍", _user(request), "")
+        con.commit()
+        return v
+    finally:
+        con.close()
+
+
+@router.post("/api/valve/projects/{pid}/pds/peek")
+async def pds_peek(pid: int, files: list[UploadFile] = File(...)):
+    """valve62: what a PDS PDF is before it is uploaded — its document number · Rev. · title (first pages only, nothing kept),
+    and the upload it already is (same bytes) — so the 검토 준비 lists and matches files before 검토 시작."""
+    import hashlib
+    con = store.connect()
+    try:
+        known = {r["sha256"]: r["id"] for r in store.rows(con, "SELECT id, sha256 FROM document WHERE project_id IN (?,?) AND kind='process'"
+                                                           " AND status='done' ORDER BY id", ref_pid(con, pid), pid)}
+    finally:
+        con.close()
+    out = []
+    for f in files:
+        data = await f.read()
+        name = Path(f.filename or "file").name
+        x = {"name": name, "size": len(data), "doc_no": "", "rev": "", "title": "", "pages": 0, "id": None, "error": ""}
+        sha = hashlib.sha256(data).hexdigest()
+        x["id"] = known.get(sha)
+        try:
+            with extract.PDF_LOCK, pymupdf.open(stream=data, filetype="pdf") as d:
+                if d.needs_pass and not d.authenticate(""):
+                    x["error"] = "암호가 걸린 PDF"
+                else:
+                    texts = [d[i].get_text() for i in range(min(3, d.page_count))]
+                    m = extract._ANY_DOC_RE.search(texts[0]) if texts else None
+                    x.update(pages=d.page_count, doc_no=m.group(0) if m else "", rev=pdsrev.rev_of(texts, name), title=pdsrev.title_of(texts))
+        except Exception:                                 # noqa: BLE001
+            x["error"] = "PDF 를 열 수 없습니다"
+        out.append(x)
+    return {"files": out}
 
 
 def _pr_labels(*xs) -> list[str]:
@@ -1586,7 +1693,7 @@ def pds_review(pid: int, doc_no: str = "", sel: str = ""):
                 for k, v in c.items():
                     t[k] += v
         return {"fields": [{"key": k, "label": h} for k, h in pdsrev.FIELDS], "finals": list(prreview.FINALS), "by_body": tot,
-                "documents": [{k: d[k] for k in ("doc_no", "area", "title", "revs", "ids", "files", "choices", "missing")} | {
+                "documents": [{k: d[k] for k in ("doc_no", "area", "title", "revs", "ids", "files", "choices", "missing", "prev_doc_no")} | {
                     "counts": d["review"]["counts"], "by_body": prreview.counts_by_body(d["review"]["items"]),
                     "items": [_pr_item(x) for x in d["review"]["items"]]} for d in docs]}
     finally:
@@ -1619,6 +1726,39 @@ async def pds_review_xlsx(pid: int, request: Request, kind: str = "compare", doc
     fn = f"{'Valve_Qty' if kind == 'qty' else 'PDS_Compare_PR_Review'}_{store.now()[:10]}.xlsx"
     return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(fn)}", "X-Count": str(n)})
+
+
+def _pr_html(pid: int, doc_no: str, sel: str) -> str:
+    from html import escape
+    from app.valve import prreview
+    con = store.connect()
+    try:
+        head, rows = prreview.flat_rows(_pr_docs(con, pid, doc_no, sel))
+    finally:
+        con.close()
+    e = lambda v: escape("" if v is None else str(v))   # noqa: E731
+    return ("<!doctype html><html><head><meta charset='utf-8'><title>PDS 최종 검토</title></head><body><table border='1'><thead><tr>"
+            + "".join(f"<th>{e(h)}</th>" for h in head) + "</tr></thead><tbody>"
+            + "".join("<tr>" + "".join(f"<td>{e(v)}</td>" for v in r) + "</tr>" for r in rows) + "</tbody></table></body></html>")
+
+
+@router.get("/api/valve/projects/{pid}/pds/review.html")
+async def pds_review_html(pid: int, doc_no: str = "", sel: str = ""):
+    """valve62 (user 2026-12-05: '출력은 엑셀에서 필터 · 실시간 링크'): the review as one plain table — Excel's web query
+    (pds/review.iqy, or 데이터 › 웹에서) reads it, and 모두 새로 고침 brings the latest confirmations."""
+    return Response(await run_in_threadpool(_pr_html, pid, doc_no, sel), media_type="text/html; charset=utf-8",
+                    headers={"Cache-Control": "no-store"})
+
+
+@router.get("/api/valve/projects/{pid}/pds/review.iqy")
+def pds_review_iqy(pid: int, request: Request, doc_no: str = "", sel: str = ""):
+    """valve62: an Excel web-query file — opened in Excel it pulls pds/review.html; 데이터 › 모두 새로 고침 = the latest."""
+    q = "&".join(f"{k}={quote(v)}" for k, v in (("doc_no", doc_no), ("sel", sel)) if v)
+    url = f"{_base(request)}/api/valve/projects/{pid}/pds/review.html" + (f"?{q}" if q else "")
+    body = f"WEB\r\n1\r\n{url}\r\n\r\nSelection=AllTables\r\nFormatting=None\r\nPreFormattedTextToColumns=True\r\n" \
+           "ConsecutiveDelimitersAsOne=True\r\nSingleBlockTextImport=False\r\nDisableDateRecognition=True\r\nDisableRedirections=False\r\n"
+    return Response(body.encode("utf-8"), media_type="text/x-ms-iqy",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote('PDS_최종검토_실시간.iqy')}"})
 
 
 # ── valve60 (user 2026-12-04, via the orchestrator: 'PDS 비교검토 원활하게 쉽고 빠르게') — every PDS screen's answer is computed

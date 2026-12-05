@@ -1,6 +1,6 @@
 # 인수인계 — "VALVE Datasheet 검토" 세션 (상한 15KB · 목표 12KB 아래 · 덧붙이지 말고 고쳐 쓴다)
 
-## 지금 상태 (2026-12-04 · valve61)
+## 지금 상태 (2026-12-05 · valve62)
 
 - 브랜치 `ccr-efbe7e75-n915ze`. 무엇: P&ID 서버(8000) `/valve/` — 대시보드 **Datasheet** 메뉴의 Valve(Ball · Globe · Butterfly · PSV) ·
   Instrument 14종 · 현황판 · Instrument/IO List · 공통 자료.
@@ -52,9 +52,7 @@
 - **PDS 분석 메뉴 (valve46)**: `/valve/?kind=pds` (`app/static/valve/pds.js`, 메뉴 PDS 현황 · PDS Tag 목록 · Rev. 비교 · PDS 올리기) ·
   API `GET /projects/{pid}/pds/summary|tags|compare?doc_no=&old=&new=` · Excel 에 `doc_no/old/new` 선택. 대시보드 실행 프로젝트 › CO2 PJT › **PDS 분석**
   (route `pdsv`, 권한 runpjt). 공통 자료 화면에 'PDS 분석 열기 →'.
-  valve47: Rev. 비교 · Tag 목록 = 엑셀 모양(열 문자 · 행 번호 · 격자 · 머리/Tag 고정 · Tag 당 3행) · **노랑 음영 = 최신 Rev. 의 바뀐 칸만(valve51) · 바뀐 값 붉은 글씨** · '바뀐 열만' · Line/Valve Size 는 **이전 대비 바뀐 최신 값만** 숫자 파랑(6" → 6, valve52) — 이전 값 · 안 바뀐 Size 는 적힌 그대로.
-  valve48: 메뉴 **변경 Summary**(`pds/change_summary`, `pdsrev.change_summary` · `SIZING`) = Excel Summary · Sizing 시트 숫자(v2 예시와 모두 같음) + Size 변경 · High 목록, 숫자 누르면 Rev. 비교에서 그 Tag 만.
-  valve49: **Tag 변경(사용자 지정)** — Rev. 비교의 New 줄에서 '이전 Tag 지정'(그 비교의 Delete 중) → 그 Tag 와 비교 · New/Delete 에서 빠짐 · Summary/Sizing/Excel(D 열 '이전 Tag', 'Tag 변경' 열·줄) 반영.
+  valve47~49: Rev. 비교 · Tag 목록 = 엑셀 모양 · 노랑 = 최신의 바뀐 칸 · 변경 Summary(`pds/change_summary`) · Tag 변경 사용자 지정(`PUT /pds/links`). 자세히 other_log.
   valve50: PDS 표는 모두 `app/static/valve/xgrid.js`(보이는 줄·열만 그리는 가벼운 시트 · 엑셀식 키 · Ctrl+C · 열 고정, 자세히 other_log).
   valve55: **(변경 의심 "X")** — New·Delete 중 Location 비슷(작은 말 뺀 단어 60%)·Line Size 같음, 같은 Line/P&ID 점수로 서로 가장 맞는 짝만 · Tag 아래 표시(화면·Excel) · 상태는 그대로 · '이전 Tag 지정' 목록 맨 위 ★ · valve56: 의심 Tag 마다 '변경 의심' 줄(↳ Tag · 그 Tag 의 Process Data · 다른 칸 주황, 화면·Excel) · valve57: 두 번째 근거 '같은 Line 번호+Size · 같은 P&ID'(Location 문구가 바뀐 짝) · 의심 줄에 근거 + ✓ 확정 / ✕ 아님(`pds.links` 의 '!새|이전' 키) · '변경 의심' 칩 · Summary '변경 의심 (미확정)' 줄.
   valve58: **PDS 선택 막대**(모든 PDS 화면: 전체 · 이름 = 그 PDS 만 · 네모 = 여러 개, `P.docs` · 브라우저에 기억) · 표지 제목 `pdsrev.title_of`(READER_V=4) · Rev. 비교는 여러 PDS 를 한 표로(Doc No. 열 · 각자 최신 vs 앞 Rev.).
@@ -68,6 +66,10 @@
   Excel 은 셀 모양을 한 번 만들어 복사(`style`/`look`). 30문서×3Rev.×500Tag: 첫 열기 ~170s→1.9s(예열 116s 뒤) · 다시 0.6s · Compare 281→43s.
   valve61 (사용자 '유사태그 · 확정 선택'): 최종 검토 최종 행 — New 는 '이전 Tag 지정…'(기존 PUT /pds/links, ★변경 의심 먼저) · Tag 변경 ✕ 해제 ·
   New/HOLD 유사 Tag 후보 5개 고르기 · ✓ 확정 → `PUT /pds/sim {doc_no,tag,sim}`(빈값=자동), 설정 `pds.sim.{doc}`. Excel 검토 의견 '(사용자 확정 · 누가 날짜)'.
+  valve62 (사용자 '비교 검토 UI'): 메뉴 '비교 검토 준비'(#pin) — 이전 · 최신 PDF 넣는 곳 둘 → 목록(`POST /pds/peek` 앞 3쪽만 · 저장 안 함 · 같은 바이트면 기존 id)
+  → 매칭 표(같은 번호 자동 · 이전 · 중간 Rev. 직접 고르기) → 검토 시작 = 새 파일만 업로드(job 에 ids) 후 `PUT /pds/set` → 최종 검토 `sel=set`
+  (`_pr_pairs`: 번호 달라도 짝). 최종 검토: 헤더 ▾ Excel 필터(xgrid `opt.filter`) · ⧉ 새 창 · 실시간(같은 브라우저 BroadcastChannel → PDS.changed,
+  다른 PC 5초 ETag) · ⇩ Excel 실시간 연결(`pds/review.iqy` → `review.html`, Excel 새로 고침). Compare Excel 끝에 필터용 열 2개.
   남은 것: 실 261129 PDF 의 'Rev 열이 Sr no. 앞' · 파란 검토 글씨 읽기(scratchpad rd.py 방식)는 아직 리더에 안 넣음 — PDF 를 다시 받아 확인 후.
   저장 = 기준 프로젝트 project_setting `pds.links.<문서 번호>` ({새 tag: {old, by, at}}) · `PUT /projects/{pid}/pds/links` · 프로그램은 짝을 추정하지 않음. PDS 는 여기서 올려도 공통 자료와 같은 곳(기준 프로젝트)에 보관. 검토는 이제 **문서 번호마다 최신 Rev.** 을 합쳐 씀
   (`api._process_for` — 98 · 999 · 315 동시). PDS 표 읽기: 칸마다 끊긴 세로 괘선 이어 붙임 · 가로 괘선으로 줄 나눔(`process._rebox`, `READER_V=2` → 예전 읽음은 자동 다시 읽기).

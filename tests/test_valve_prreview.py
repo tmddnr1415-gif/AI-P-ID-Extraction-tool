@@ -187,9 +187,54 @@ def test_review_api_and_downloads(tmp_path, monkeypatch):
         assert r.status_code == 200 and r.headers["x-count"] == "1" and r.content[:2] == b"PK"
 
 
+def test_review_set_peek_and_live_table(tmp_path, monkeypatch):
+    """valve62 (user 2026-12-05): 이전 / 최신 PDF → list (peek: nothing stored) → the user's pairs (any numbers) → 검토 세트 ·
+    Excel filter columns · the live table Excel refreshes (review.html · .iqy)."""
+    monkeypatch.setenv("PID_DATA_DIR", str(tmp_path / "data"))
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.valve import api
+    app = FastAPI()
+    app.include_router(api.router)
+    c = TestClient(app)
+    pid = c.post("/api/valve/projects", json={"name": "PR SET T"}).json()["id"]
+    old, new = _pds(OLD, "B"), _pds(NEW, "0", extra=True)
+    pk = c.post(f"/api/valve/projects/{pid}/pds/peek", files=[("files", ("a.pdf", old, "application/pdf")), ("files", ("x_Rev.0.pdf", new, "application/pdf"))]).json()["files"]
+    assert [(f["doc_no"], f["rev"], f["id"]) for f in pk] == [(DN, "B", None), (DN, "0", None)]
+    assert c.get(f"/api/valve/projects/{pid}/pds/summary").json()["documents"] == []          # a peek stores nothing
+
+    def up(name, data):
+        j = c.post(f"/api/valve/projects/{pid}/upload", data={"kind": "process"}, files=[("files", (name, data, "application/pdf"))]).json()
+        for _ in range(400):
+            if c.get(f"/api/valve/jobs/{j['id']}").json()["status"] == "done":
+                return j["ids"][0]
+            time.sleep(0.05)
+        raise AssertionError("job did not finish")
+    a, b = up("a.pdf", old), up("x_Rev.0.pdf", new)
+    assert c.post(f"/api/valve/projects/{pid}/pds/peek", files=[("files", ("again.pdf", old, "application/pdf"))]).json()["files"][0]["id"] == a
+    assert c.put(f"/api/valve/projects/{pid}/pds/set", json={"pairs": [[a, 0, b], [b, 0, b]]}).json()["pairs"] == [[a, 0, b]]
+    j = c.get(f"/api/valve/projects/{pid}/pds/review", params={"sel": "set"}).json()
+    assert len(j["documents"]) == 1 and j["documents"][0]["ids"] == [a, None, b] and j["documents"][0]["prev_doc_no"] == DN
+    two = c.get(f"/api/valve/projects/{pid}/pds/review", params={"sel": f"[[{b}, 0, {a}]]"}).json()           # any order the user pairs
+    assert two["documents"][0]["ids"] == [b, None, a]
+    h = c.get(f"/api/valve/projects/{pid}/pds/review.html", params={"sel": "set"}).text
+    assert "<th>최종 Status</th>" in h and "77XV001" in h and h.count("<tr>") > 10
+    q = c.get(f"/api/valve/projects/{pid}/pds/review.iqy", params={"sel": "set"})
+    assert q.text.startswith("WEB\r\n1\r\n") and "pds/review.html?sel=set" in q.text
+    wb = openpyxl.load_workbook(io.BytesIO(c.get(f"/api/valve/projects/{pid}/pds_review.xlsx", params={"sel": "set"}).content))
+    ws = wb.worksheets[1]
+    hd = [ws.cell(4, k).value for k in range(1, ws.max_column + 1)]
+    assert hd[-2:] == ["필터: 최종 Status", "필터: Tag"] and ws.auto_filter.ref.startswith("A4:")
+    assert all(ws.cell(r, len(hd)).value for r in range(5, ws.max_row + 1))                 # every row carries its tag
+    assert c.put(f"/api/valve/projects/{pid}/pds/set", json={"pairs": []}).json()["pairs"] == []
+
+
 def test_review_page_is_wired():
     from pathlib import Path
     js = Path("app/static/valve/pds.js").read_text(encoding="utf-8")
     assert "'prv'" in js and "pds_review.xlsx" in js and 'data-prxl="qty"' in js
+    assert "['pin', '⇪', '비교 검토 준비']" in js and "pds/peek" in js and "data-drop" in js and "sel=set" in js and "review.iqy" in js and "data-pop" in js
+    x = Path("app/static/valve/xgrid.js").read_text(encoding="utf-8")
+    assert "openFilter" in x and "opt.filter" in x
     assert "pds/${path}" in js and "select.xsimsel" in js and "data-simok" in js and "onAction }" in js   # valve61
     assert "'prv'" in Path("app/static/valve/valve.js").read_text(encoding="utf-8")

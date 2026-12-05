@@ -189,6 +189,27 @@ def review(prev: dict, latest: dict | None, final: dict, links: dict | None = No
     return {"items": items, "counts": counts}
 
 
+def flat_rows(docs: list[dict]) -> tuple[list[str], list[list]]:
+    """valve62: one line per Tag × Rev. with the item's No. · 최종 Status · Tag on every line (an Excel filter keeps whole
+    items) — the live table Excel reads through '데이터 › 새로 고침' (pds/review.html · .iqy)."""
+    head = ["PDS 문서", "No.", "최종 Status", "Tag", "Row", "Rev.", "Status", "이전 Tag", "유사 Tag", "유사 Tag 확정", "Body"] + [h for _, h in FIELDS] + ["바뀐 열", "비고 / 사유"]
+    out = []
+    for d in docs:
+        r0, r1, r2 = d["revs"]
+        for x in d["review"]["items"]:
+            for kind, rev, vals, dif in (("이전", r0, x["prev"], []), ("최신", r1, x["latest"], x["latest_diff"]), ("최종", r2, x["fin"], x["final_diff"])):
+                if kind == "최신" and not r1:
+                    continue
+                st = x["final"] if kind == "최종" else ("" if kind == "이전" else ("Changed" if dif else "No Change") if vals and x["prev"] else ("New" if vals else ""))
+                c = x.get("sim_conf") or {}
+                out.append([d["doc_no"], x["no"] if x["no"] is not None else "", x["final"], x["tag"], kind, rev,
+                            st if vals else "(없음)", x["old_tag"] if kind == "최종" else "", x.get("sim", "") if kind == "최종" else "",
+                            (f"{c.get('by') or ''} {(c.get('at') or '')[:10]}".strip() or "확정") if kind == "최종" and x.get("sim_conf") else "",
+                            x["body"]] + [(vals or {}).get(k) if vals else "" for k, _ in FIELDS]
+                           + [", ".join(h for k, h in FIELDS if k in dif), x["note"] if kind == "최종" else ""])
+    return head, out
+
+
 def counts_by_body(items: list[dict]) -> dict:
     """{body: {final status: n, 'live': n (all but Delete), 'prev': n (items the 이전 Rev. had)}}"""
     out: dict = {}
@@ -285,7 +306,7 @@ def compare_workbook(docs: list[dict]) -> bytes:
         if d.get("title"):
             ws["A3"] = d["title"]
             ws["A3"].font = f(italic=True, color="595959")
-        for c, h in enumerate(head, 1):
+        for c, h in enumerate(head + ["필터: 최종 Status", "필터: Tag"], 1):      # valve62: filter columns (every row filled)
             x = ws.cell(4, c, h)
             x.font = f(bold=True, color="FFFFFF")
             x.fill = S["head"]
@@ -329,6 +350,8 @@ def compare_workbook(docs: list[dict]) -> bytes:
                     red = c < last and c >= 10 and FIELDS[c - 10][0] in dif
                     wrap = c in (6, last) or (c >= 10 and c < last and FIELDS[c - 10][0] in ("location", "notes", "remarks"))
                     style(ws.cell(r, c), ("c", red, kind == "최종" and c == 3, gone, gone and c == 4, row_fill, wrap) + edge)
+                for c, v in ((last + 1, x["final"]), (last + 2, x["tag"])):   # valve62: a filter by status · tag keeps the whole item
+                    style(ws.cell(r, c, v), ("c", False, False, False, False, "", False) + edge)
                 if kind == "사유":
                     ws.row_dimensions[r].height = 15 * max(1, min(4, len(reason) // 40 + 1))
                 r += 1
@@ -342,7 +365,9 @@ def compare_workbook(docs: list[dict]) -> bytes:
             k = FIELDS[c - 10][0] if 10 <= c < last else None
             ws.column_dimensions[get_column_letter(c)].width = widths.get(c, 30 if k in ("location", "notes", "remarks") else 18 if k in ("line_no", "pid_no") else 28 if c == last else 10)
         ws.freeze_panes = "J5"
-        ws.auto_filter.ref = f"A4:{get_column_letter(last)}{max(5, r - 1)}"
+        for c in (last + 1, last + 2):
+            ws.column_dimensions[get_column_letter(c)].width = 16
+        ws.auto_filter.ref = f"A4:{get_column_letter(last + 2)}{max(5, r - 1)}"
     bio = io.BytesIO()
     wb.save(bio)
     return bio.getvalue()

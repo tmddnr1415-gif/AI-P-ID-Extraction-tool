@@ -351,7 +351,7 @@ new MutationObserver(() => { cancelAnimationFrame(xfDecorate._r); xfDecorate._r 
   .observe(document.body, { childList: true, subtree: true });
 
 const INSTV = ['inst', 'ireview', 'ilist', 'idash', 'iexport', 'itags', 'irev', 'iproc', 'ipms', 'iline', 'ilists', 'isettings', 'ireg'];   // valve40: Instrument screens (instrument.js)
-const PDSV = ['pdash', 'prv', 'psum', 'ptags', 'pcmp'];   // valve46: PDS 분석 screens (pds.js, ?kind=pds) · valve59: + prv (최종 검토)
+const PDSV = ['pdash', 'pin', 'prv', 'psum', 'ptags', 'pcmp'];   // valve46: PDS 분석 screens (pds.js, ?kind=pds) · valve59: + prv (최종 검토)
 const VIEWS = ['dash', 'docs', 'list', 'review', 'rev', 'proc', 'pms', 'rules', 'export', 'settings', ...INSTV, ...PDSV];   // valve40: + Instrument
 const STATUSES = ['Not Reviewed', 'Under Review', 'Accepted', 'Rejected', 'Commented', 'Resolved'];
 const NOT_PROCESS = new Set(['body_size', 'rating', 'body_material', 'ball_material', 'seat_material', 'seal_material', 'stem_material',
@@ -2630,6 +2630,7 @@ async function onLink(m) {
       clearTimeout(CHG_T); CHG_T = setTimeout(async () => {
         if (S.view === 'review' && S.ds && (!m.id || m.id === S.ds.id)) { S.ds = await api('GET', `/datasheets/${S.ds.id}`); paintDsOverlays(); drawHead(); drawRight(); }
         else if (S.view === 'list') renderList();
+        else if (S.view === 'prv' || S.view === 'pin') window.PDS?.changed?.();   // valve62: PDS 최종 검토 · 검토 준비
       }, 250);
       return;
     }
