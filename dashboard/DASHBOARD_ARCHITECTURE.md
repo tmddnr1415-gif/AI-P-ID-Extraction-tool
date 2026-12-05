@@ -3010,3 +3010,11 @@ C:\Users\SAMSUNG\Desktop\Claude\                         ← 개발 폴더 (여�
 - 바뀐 곳: dashboard.html CSS(#oc 맥 블록 · v18.70 · v18.74 · v18.76 블록) · `ocWItems`(dd · soon · pc) · `ocWorkHtml`(요약 · 카드 · 구분 머리 · OC.wL/wCats) · `owDday` · `OW_COL` · `ocWorkTree` · `ocWorkPick` · `owApplySel` · `ocWorkSide` · `ocSide`(업무 탭이면 ocWorkSide) · `ocFitOne`(트리 높이) · 머리 `#owSum` · 누름(data-owk · data-owwho · data-owreset · data-owsel · data-owedit · data-owprof · data-owj 한 번/두 번) · 찾기 입력(트리도 다시 그림).
 - 확인한 것: 1920 · 1600 — 유닛 97%/63% · 통합 71%/50% · 일반 77%/96% 한 화면 · 가로 넘침 없음, 트리 고르기 · 카드 고르기 · 풀기 · 찾기 · 접기, 사람 고르기 · 요약 단추 거르기 · 풀기, uxaudit 192 조합 결함 0, monkey 600번 오류 0.
 - 회사에서 확인할 것: 실제 업무 수에서 배율(1600 이하 화면은 '정보 칸 접기' 로 크게), 윈도우 Edge 에서 반투명(backdrop-filter) 표시, 담당자 칸 이름이 표의 사람 이름과 같게 적혀 있는지(괄호 · 쉼표 · '및' 로 나눔).
+
+### 2026-12-05 (APP_VERSION 2026-12-05.1 / SERVER_VERSION 그대로) — v18.77 · v18.78
+- v18.77 무엇을: 유닛분장(조직도 · 일반/통합업무) 부드럽게. 왜: 사용자 지시 "유닛분장 매우 매끄럽게 렉 없이 부드럽게" (2026-11-27 커밋 전 APP_VERSION 2026-11-27.4 로 만든 것을 이번 판에 함께 반영)
+  - 바뀐 곳: dashboard.html `ocFitOne`(같은 화면 · 같은 내용이면 맞춤 계산 기억 `OC.fitMemo`) · `OC.ro` ResizeObserver(크기가 실제로 바뀔 때만) · 카드 마우스 올리기(70ms 멈출 때만 오른쪽 칸 다시 그림 `OC.hovT`) · Ctrl+휠 확대(한 프레임에 한 번 `OC.zRaf`) · CSS "v18.77"(스크롤 칸 안 backdrop-filter 23개 → 1개, 거의 불투명 바탕 · 가벼운 그림자 · `contain:layout style` · `overscroll-behavior:contain`). 모양 · 동작은 그대로
+  - 확인한 것(CPU 4배 느리게): 유닛 스크롤 프레임 중간 33→16.7ms · 끊김 56→0, 통합업무 스크롤 끊김 39→0~1, 마우스 올리기 긴 작업 5→0. 화면 비교 · 192 조합 점검 · 무작위 400회 오류 0
+- v18.78 무엇을: 실행 프로젝트 › CO2 PJT › **PDS 분석** 메뉴(route `pdsv`). 왜: 사용자 지시 "둘 다 반영해" (오케스트레이터가 전한 "대시보드 메뉴에 PDS 분석 넣어서 zip 만들어줘"를 이 창에서 확인). 세션 6 valve46(커밋 9b08cdc2)~valve61 의 PDS 분석(PDS 현황 · Tag 목록 · Rev. 비교 · 최종 검토 PR Review)을 여는 연결만
+  - 바뀐 곳: dashboard.html `PID_ROUTES.pdsv`(/valve/?kind=pds, minRev 152) · `ROUTES` · `RUN_LEAVES` · `renderMenu` runTree(Datasheet 폴더 아래, Schedule 위) · `PZ_STATUS.pdsv` · `QF_MENUS`(찾기)
+  - 확인한 것: 메뉴 클릭 → #pdsv, 권한 = runpjt, P&ID 서버 꺼짐 안내 정상 / 회사에서 확인할 것: P&ID 서버 hotfix152 이상에서 PDS 현황이 첫 화면으로 열리는지
