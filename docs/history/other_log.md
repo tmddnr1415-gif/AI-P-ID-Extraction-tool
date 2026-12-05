@@ -583,3 +583,9 @@
 - 삭제: 기존 `DELETE /documents/{id}` (휴지통 보관) 를 PDS 현황(파일별 🗑 · 문서 삭제) · Rev. 비교(이전/최신 🗑) · 최종 검토(🗑 PDS 삭제 = 고르는 창)에 연결. 검토 세트의 짝은 "✕ 비교 삭제"(PDF 는 남음). 지운 파일이 든 짝은 세트에서 같이 빠지고 Ctrl+Z 로 둘 다 복구.
 - PDS 현황: 문서 카드(번호 · Rev. 흐름 · Tag 수 · 비교 요약 · 같은 Rev. 두 번 올림 경고 · PDF 열기).  API 변경 없음(VERSION 만 valve65).
 - 시험: prreview+pdsrev 27 passed · 시연 서버에서 삭제→Ctrl+Z, 유사 Tag 확정→Ctrl+Z, 필터/정렬/메뉴 확인. Rev. 비교의 ✓확정/✕아님 되돌리기는 시연 자료에 변경 의심이 없어 화면으로는 못 눌러 봄(같은 API).
+
+## 2026-12-05 · valve66 — 화면 톤을 대시보드(세션 1)에 맞춤
+- 사용자: "세션 1-7 내용을 보고 ui ux 톤앤매너를 참조해서 개선해라".  본 것: 대시보드 `dashboard.html` 의 homeTone(2026-11-08 · 남보라 #1c1a5e · 강조 #4f4ce0 · 카드 18px) · macTone(11-19 · 눌림 · 부드러운 전환), PANEL(대시보드 토큰과 같음), P&ID(크림 종이 톤) · LOGIC(옛 남색 #1f2d4d/#2f5bd8 — Valve 가 그동안 따르던 값).
+- 판단: Valve 는 대시보드 안(iframe)에 뜨므로 **대시보드 톤**을 따른다.  `valve.css` 끝에 'valve66 · 톤 맞춤' 한 덩어리 — 색 토큰(--navy · --blue · --bg · --ink) · 메뉴 그라데이션 · 카드/KPI(둥근 18px · 옅은 그림자 · 떠오름) · 단추/칩/입력 · PDS 판(카드 띠 · 메뉴 · 필터 상자).  글꼴은 Pretendard 가 있으면 그것, 없으면 지금 글꼴.
+- 건드리지 않은 것: 표 안의 Excel 색(상태 · 변경 노랑/빨강 · 표 머리) · 배치 · 기능 · JS.  Settings 의 '입체 화면' 을 끄면 평면 그대로(색 토큰만 바뀜).  애니메이션 줄이기 설정을 따름.
+- 시험: test_valve66_tone_follows_dashboard · 시연 서버 캡처(PDS 현황 · 최종 검토 · Valve Dashboard).

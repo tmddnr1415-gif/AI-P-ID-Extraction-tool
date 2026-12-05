@@ -1212,3 +1212,55 @@ table.xgt th .xgsort { color: #2f5597; font-size: 9px; margin-left: 3px; }
 .pdlg .pdlgin { background: #fff; border-radius: 10px; padding: 16px 18px; min-width: 380px; max-width: 640px; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
 .pdlg h3 { margin: 0 0 4px; } .pdlg label { display: block; padding: 6px 2px; cursor: pointer; border-bottom: 1px solid #f0f0f0; }
 .pdlg .pdlgb { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+/* ── valve66 · 톤 맞춤 (사용자 2026-12-05: '세션 1-7 의 UI UX 톤앤매너를 참조해서 개선') ───────────────────────────────
+   기준 = 이 화면을 품는 대시보드(세션 1)의 2026-11-08 homeTone · 11-19 macTone: 진한 남보라 메뉴 · 흰 카드(둥근 18px · 옅은 그림자) ·
+   보라 강조 · 살짝 떠오르는 상호작용.  바꾸는 것은 색 토큰과 판(메뉴 · 카드 · 단추 · 칩)뿐 — 표 안의 Excel 색(상태 · 변경 표시)은 그대로. */
+:root { --navy: #1c1a5e; --navy2: #2b2884; --blue: #4f4ce0; --blue-bg: #ecebfd; --bg: #f3f4fb; --ink: #1a1b3a; --line: #dfe1ee; --line2: #eeeef8;
+  --ease: cubic-bezier(.2, .8, .2, 1); --lift: 0 6px 24px rgba(40, 38, 120, .07); }
+html, body { font-family: "Pretendard Variable", Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+button:hover { border-color: var(--blue); }
+#nav .logo { background: linear-gradient(180deg, #6670ff, #4240d6); border-radius: 9px; }
+#nav .brand { border-bottom-color: rgba(255, 255, 255, .10); }
+#menu button { border-radius: 10px; transition: background .18s var(--ease), color .18s, box-shadow .2s var(--ease), transform .12s var(--ease); }
+#menu button:active { transform: scale(.975); }
+body.d3 { background: linear-gradient(160deg, #f5f5fc 0%, #eeeff9 100%); }
+body.d3 #nav { background: linear-gradient(185deg, #2a2790 0%, #1c1a5e 55%, #141247 100%); box-shadow: inset -1px 0 0 rgba(255, 255, 255, .08), 6px 0 28px rgba(20, 18, 80, .30); }
+body.d3 #menu button.on { background: linear-gradient(180deg, #6670ff 0%, #4b4ce6 55%, #4240d6 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 -1px 0 rgba(0, 0, 0, .18), 0 1px 2px rgba(10, 10, 60, .35), 0 6px 16px rgba(75, 76, 230, .45); }
+body.d3 #menu button:not(.on):hover { background: rgba(255, 255, 255, .075); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); color: #fff; }
+body.d3 #top { box-shadow: 0 4px 18px rgba(40, 38, 120, .08); }
+body.d3 .card, body.d3 .kpi, body.d3 .pk { border: 1px solid #eeeef8; border-radius: 18px; background: #fff; box-shadow: var(--lift); transition: transform .18s var(--ease), box-shadow .18s var(--ease), border-color .18s; }
+body.d3 .card:hover { box-shadow: 0 10px 30px rgba(40, 38, 120, .10); }
+body.d3 .card.big, body.d3 .card.big:hover { box-shadow: 0 24px 70px rgba(20, 18, 80, .35); }
+body.d3 .kpi:hover, body.d3 .pk:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(40, 38, 120, .14); border-color: #dcdcf6; }
+.pk { padding: 14px 16px; } .pkl { font-weight: 600; color: #3b3d63; } .pkn { color: var(--blue); font-size: 28px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+body.d3 .pk.pk-main, body.d3 .pkpis:not(.prk) .pk:first-child { background: linear-gradient(135deg, #5654e6, #3b38c4); border-color: transparent; box-shadow: 0 12px 28px rgba(79, 76, 224, .35); }
+body.d3 .pk.pk-main > *, body.d3 .pkpis:not(.prk) .pk:first-child > * { color: #fff; }
+body.d3 #main button:not([data-c]):not(.hchip):not(.ibtn):not(.on):not(.ghost):not(.pri):not(.tbar button) { border-radius: 10px; background: #fff; box-shadow: 0 1px 2px rgba(40, 38, 120, .08); transition: transform .12s var(--ease), box-shadow .18s var(--ease), border-color .18s, background .18s; }
+body.d3 #main button:not([data-c]):not(.hchip):not(.ibtn):not(.on):not(.ghost):not(.pri):not(.tbar button):not(:disabled):hover { background: var(--blue-bg); box-shadow: 0 4px 12px rgba(79, 76, 224, .16); }
+body.d3 #main button:not([data-c]):not(.tbar button):not(:disabled):active { transform: scale(.97); }
+body.d3 #main button.pri:not([data-c]), .view .vh button.pbig { background: linear-gradient(180deg, #5f5df0, #4240d6); border-color: transparent; color: #fff; border-radius: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 4px 12px rgba(79, 76, 224, .35); }
+body.d3 #main button.pri:not([data-c]):not(:disabled):hover, .view .vh button.pbig:hover { background: linear-gradient(180deg, #6c6af5, #4a48e0); }
+button.pri:disabled { background: #b9b8f0; border-color: #b9b8f0; }
+body.d3 input[type=search], body.d3 input[type=text], body.d3 select { border-radius: 10px; box-shadow: none; transition: border-color .15s, box-shadow .15s; }
+body.d3 input[type=search]:focus, body.d3 input[type=text]:focus, body.d3 select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(79, 76, 224, .15); outline: 0; }
+body.d3 table.t th { background: #f7f7fd; color: #3b3d63; }
+.vh h2 { color: var(--ink); font-weight: 800; letter-spacing: -.01em; }
+.rchips button { border-radius: 99px; } body.d3 #main .rchips button.on { background: var(--blue); border-color: var(--blue); box-shadow: 0 4px 12px rgba(79, 76, 224, .30); }
+.parea { background: var(--blue-bg); color: #3e3bc4; border-radius: 99px; }
+/* PDS 판: 남색 → 같은 보라 강조 (표 머리 · Excel 색은 그대로) */
+.pd2 { border-left: 0; position: relative; overflow: hidden; padding-left: 20px; }
+#v-pdash .pd2 { margin-bottom: 14px; }
+.pd2::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: linear-gradient(180deg, #6670ff, #4240d6); }
+.pd2 .pdno, .pd2 .pdbig b { color: var(--navy); } .pd2 .pline { background: #f6f6fd; border-radius: 12px; }
+.pd2 .pdview { color: var(--blue); border-color: #d9d8f8; border-radius: 10px; }
+.pdrev { border-radius: 99px; } .pdel { border-radius: 10px; }
+.xgcnt { color: var(--blue); } .xgcnt .xgclr { border-color: var(--blue); background: var(--blue-bg); color: var(--blue); }
+table.xgt th .xgf.on, .xgfbox .xgfb button.pri { background: var(--blue); border-color: var(--blue); }
+.xgfbox, .xgmenu { border: 1px solid #e4e4f4; border-radius: 12px; box-shadow: 0 14px 40px rgba(40, 38, 120, .20); animation: vpop .16s var(--ease); }
+.xgmenu .xgmh { color: var(--blue); } .xgmenu button { border-radius: 8px; margin: 0 4px; width: calc(100% - 8px); padding: 5px 10px; } .xgmenu button:hover, .xgfbox .xgfs button:hover { background: var(--blue-bg); }
+.pdlg .pdlgin { border-radius: 18px; animation: vpop .18s var(--ease); }
+#toast.on { border-radius: 12px; }
+@keyframes vpop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
