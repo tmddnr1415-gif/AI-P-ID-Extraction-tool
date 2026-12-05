@@ -1,0 +1,139 @@
+{
+ "head": "80071f7c",
+ "ok": true,
+ "dirty": false,
+ "dirty_files": [],
+ "at": "2026-12-05T03:59:07",
+ "strict": false,
+ "steps": {
+  "pytest": {
+   "summary": "2129 passed, 32 skipped, 22 deselected, 32 warnings in 146.37s (0:02:26)",
+   "skipped": [
+    "tests/test_ui_edits.py:42: playwright not installed",
+    "tests/test_candidate_intake.py:21: 후보 워크북이 없는 기계",
+    "tests/test_candidate_intake.py:30: 후보 워크북이 없는 기계",
+    "tests/test_candidate_intake.py:42: 후보 워크북이 없는 기계",
+    "tests/test_description.py:634: sample PDF not present",
+    "tests/test_determinism.py:362: sample PDF not present",
+    "tests/test_determinism.py:392: sample PDF not present",
+    "tests/test_determinism.py:415: sample PDF not present",
+    "tests/test_determinism.py:426: sample PDF not present",
+    "tests/test_determinism.py:470: sample PDF not present",
+    "tests/test_determinism.py:494: sample PDF not present",
+    "tests/test_determinism.py:525: sample PDF not present",
+    "tests/test_determinism.py:545: sample PDF not present",
+    "tests/test_hotfix38_nested_bubble.py:40: QFE PDF 가 이 기계에 없다",
+    "tests/test_hotfix39_tag_grammar.py:158: QFE PDF 가 이 기계에 없다",
+    "tests/test_hotfix62_doc_facts.py:95: QFE PDF 없음",
+    "tests/test_hotfix88_curve_extent.py:97: data/newproj/binder.pdf 없음",
+    "tests/test_hotfix88_curve_extent.py:97: data/TC2_260821.pdf 없음",
+    "tests/test_js_syntax.py:71: inline script 없음",
+    "tests/test_markup.py:242: data/pid_total.pdf 가 없는 기계",
+    "tests/test_sheet_numbers.py:134: 결과 json 이 없는 기계",
+    "tests/test_unit_multipliers.py:147: SADARA 결과 json 이 없는 기계"
+   ],
+   "failed": [],
+   "ok": true,
+   "code": 0,
+   "seconds": 150
+  },
+  "node": {
+   "ok": true,
+   "checked": 15,
+   "failed": []
+  },
+  "smoke": {
+   "ok": true,
+   "pages": [
+    {
+     "path": "/",
+     "status": 200
+    },
+    {
+     "path": "/logic",
+     "status": 200
+    },
+    {
+     "path": "/logic/draw",
+     "status": 200
+    },
+    {
+     "path": "/logic/test",
+     "status": 200
+    },
+    {
+     "path": "/logic/commission",
+     "status": 200
+    },
+    {
+     "path": "/logic/signal",
+     "status": 200
+    },
+    {
+     "path": "/space",
+     "status": 200
+    },
+    {
+     "path": "/space?view=3d",
+     "status": 200
+    },
+    {
+     "path": "/dcs",
+     "status": 200
+    },
+    {
+     "path": "/books/",
+     "status": 200
+    },
+    {
+     "path": "/ic3d/",
+     "status": 200
+    },
+    {
+     "path": "/version",
+     "status": 200
+    },
+    {
+     "path": "/help/manual",
+     "status": 200
+    },
+    {
+     "path": "/running",
+     "status": 200
+    }
+   ],
+   "failed": []
+  },
+  "screens": {
+   "ok": true,
+   "shots": "/home/user/AI-P-ID-Extraction-tool/out/release_smoke",
+   "failed": []
+  }
+ },
+ "skipped": [
+  "tests/test_ui_edits.py:42: playwright not installed",
+  "tests/test_candidate_intake.py:21: 후보 워크북이 없는 기계",
+  "tests/test_candidate_intake.py:30: 후보 워크북이 없는 기계",
+  "tests/test_candidate_intake.py:42: 후보 워크북이 없는 기계",
+  "tests/test_description.py:634: sample PDF not present",
+  "tests/test_determinism.py:362: sample PDF not present",
+  "tests/test_determinism.py:392: sample PDF not present",
+  "tests/test_determinism.py:415: sample PDF not present",
+  "tests/test_determinism.py:426: sample PDF not present",
+  "tests/test_determinism.py:470: sample PDF not present",
+  "tests/test_determinism.py:494: sample PDF not present",
+  "tests/test_determinism.py:525: sample PDF not present",
+  "tests/test_determinism.py:545: sample PDF not present",
+  "tests/test_hotfix38_nested_bubble.py:40: QFE PDF 가 이 기계에 없다",
+  "tests/test_hotfix39_tag_grammar.py:158: QFE PDF 가 이 기계에 없다",
+  "tests/test_hotfix62_doc_facts.py:95: QFE PDF 없음",
+  "tests/test_hotfix88_curve_extent.py:97: data/newproj/binder.pdf 없음",
+  "tests/test_hotfix88_curve_extent.py:97: data/TC2_260821.pdf 없음",
+  "tests/test_js_syntax.py:71: inline script 없음",
+  "tests/test_markup.py:242: data/pid_total.pdf 가 없는 기계",
+  "tests/test_sheet_numbers.py:134: 결과 json 이 없는 기계",
+  "tests/test_unit_multipliers.py:147: SADARA 결과 json 이 없는 기계"
+ ],
+ "failures": [],
+ "valve_ok": true
+}
