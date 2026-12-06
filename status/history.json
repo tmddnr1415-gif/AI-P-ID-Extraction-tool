@@ -11213,6 +11213,153 @@
      ]
     }
    }
+  },
+  {
+   "at": "2026-12-06 04:10",
+   "read_at": "2026-11-13T07:12:00Z",
+   "s": {
+    "S1": {
+     "branch": "origin/ccr-248a5c4d-3dji7g",
+     "tip": "8c64a2e2",
+     "ver": "v18.77 · 회사엔 v18.66",
+     "bucket": "COMPLETED",
+     "needs": "회사 적용 확인",
+     "recent": "8c64a2e2 v18.78 PDS 분석 메뉴 · v18.77 유닛분장 — 12-05 대시보드 zip 으로 냄",
+     "pending": [
+      "8c64a2e2",
+      "744e38da",
+      "0fa29ab3",
+      "392e854b",
+      "c4f95be4",
+      "d772deb3",
+      "73928e2f",
+      "cee0500c",
+      "fb73ff44",
+      "9b8ffd7f",
+      "ba083498",
+      "6ec6dd23",
+      "4e7d8d38",
+      "c43af6e8",
+      "62519b36",
+      "c1cec437",
+      "d3aa8a23",
+      "bc70d5b5",
+      "0a8c79e5",
+      "ddc1a093",
+      "8e0365a3",
+      "f7f9f13d",
+      "4a70faaf",
+      "a6df6cd2",
+      "2a28b407",
+      "a894d856",
+      "da0337d9",
+      "ae445995",
+      "1bd3b3fb",
+      "d68470d0",
+      "309a7029",
+      "849ce011",
+      "7af87a88",
+      "821c3903",
+      "f7b9d483",
+      "706b7e56",
+      "35fb8991",
+      "c23336da",
+      "67ebfcf7",
+      "ce50afbd",
+      "bfd39794",
+      "c4ecddfe",
+      "f253099f",
+      "411f3795",
+      "7807bcf6",
+      "ea020b30",
+      "b4b3e0b7",
+      "0f298069",
+      "b751444d",
+      "73419158",
+      "fa3f774d",
+      "a222c5e0",
+      "c21e6ed6",
+      "7b4ee0e6",
+      "2a4745c0",
+      "87480368",
+      "aaa5cc31",
+      "f6305b3f",
+      "b77c4a29",
+      "bf9768cb"
+     ]
+    },
+    "S2": {
+     "branch": "origin/claude/gracious-ride-26nqrf",
+     "tip": "cd59d77a",
+     "ver": "hotfix156 만듦 (통합)",
+     "bucket": "COMPLETED",
+     "needs": "",
+     "recent": "cd59d77a — 심볼 준비 캐시 · LOGIC 도면 칸 안내. hotfix146 로 회사 업데이트에 실림",
+     "pending": []
+    },
+    "S3": {
+     "branch": "origin/ccr-cc45909d-fjjmrb",
+     "tip": "68452140",
+     "ver": "L101",
+     "bucket": "COMPLETED",
+     "needs": "다시 요청: python-docx 설치 목록 누락 · 통합 쪽 L71 퍼징 · VOC 도구 칸 반영",
+     "recent": "68452140 L101 — 아날로그 왕복 · 임의값 동작. hotfix151 로 회사 업데이트에 실림",
+     "pending": []
+    },
+    "S4": {
+     "branch": "origin/ccr-d82d97fa-bb3ty3",
+     "tip": "7b10d7cb",
+     "ver": "변경 이력 (55)",
+     "bucket": "BLOCKED",
+     "needs": "사용자: 4 세션 창에서 11-19 지시 1~4 진행 승인 필요 (질문 대기 중)",
+     "recent": "",
+     "pending": []
+    },
+    "S5": {
+     "branch": "origin/claude/new-session-v23o67",
+     "tip": "f5f94b2c",
+     "ver": "2026-11-19.1",
+     "bucket": "COMPLETED",
+     "needs": "",
+     "recent": "f5f94b2c — 도서검토 2026-11-19.1 (외부 번역 기본 꺼짐 · 외국어 용어). hotfix146 로 회사 업데이트에 실림",
+     "pending": []
+    },
+    "S6": {
+     "branch": "origin/ccr-efbe7e75-n915ze",
+     "tip": "9e37ce98",
+     "ver": "valve66",
+     "bucket": "COMPLETED",
+     "needs": "사용자 결정: Pretendard 글꼴을 P&ID 서버에도?",
+     "recent": "9e37ce98 valve66 — 화면 톤을 대시보드에 맞춤. hotfix156 로 냄",
+     "pending": []
+    },
+    "S7": {
+     "branch": "origin/claude/practical-newton-n6bt58",
+     "tip": "865f9297",
+     "ver": "865f9297",
+     "bucket": "COMPLETED",
+     "needs": "사용자: 7 세션 창에서 A(전부)/B(일부)/C 선택 필요 — 회사판 외부 AI 빼기 등",
+     "recent": "865f9297 — 좁은 폭에서도 3D 칸 · 휠 축소 한계. hotfix135 로 회사 업데이트에 처음 실림",
+     "pending": [
+      "865f9297",
+      "cb4f4972",
+      "af748c78",
+      "da8df461",
+      "c0dd7d0b",
+      "077cba5e",
+      "144e6604",
+      "8b0b1023",
+      "19d7aa3a",
+      "1fd96028",
+      "b99fb62a",
+      "ad3bbe35",
+      "05909503",
+      "963d2857",
+      "f408556e",
+      "64a829be"
+     ]
+    }
+   }
   }
  ],
  "changes": [
@@ -17339,6 +17486,48 @@
    "kind": "report",
    "sig": "세션 기록",
    "text": "세션 보고 — c32978f1 valve65 — 되돌리기 · 모든 열 필터 · 오른쪽 메뉴 · 삭제. hotfix155 로 냄"
+  },
+  {
+   "at": "2026-12-06 04:10",
+   "prev": "2026-12-05 09:35",
+   "sid": "S2",
+   "kind": "version",
+   "sig": "git",
+   "text": "버전 hotfix155 만듦 (통합) → hotfix156 만듦 (통합)"
+  },
+  {
+   "at": "2026-12-06 04:10",
+   "prev": "2026-12-05 09:35",
+   "sid": "S6",
+   "kind": "commit",
+   "sig": "git",
+   "h": "9e37ce98",
+   "d": "2026-12-05",
+   "text": "valve66: 화면 톤을 대시보드(homeTone · macTone)에 맞춤 — 색 토큰 · 메뉴 · 카드 · 단추 (표 안 Excel 색은 그대로)"
+  },
+  {
+   "at": "2026-12-06 04:10",
+   "prev": "2026-12-05 09:35",
+   "sid": "S6",
+   "kind": "version",
+   "sig": "git",
+   "text": "버전 valve65 → valve66"
+  },
+  {
+   "at": "2026-12-06 04:10",
+   "prev": "2026-12-05 09:35",
+   "sid": "S6",
+   "kind": "needs",
+   "sig": "세션 기록",
+   "text": "확인 필요 — 사용자 결정: Pretendard 글꼴을 P&ID 서버에도?"
+  },
+  {
+   "at": "2026-12-06 04:10",
+   "prev": "2026-12-05 09:35",
+   "sid": "S6",
+   "kind": "report",
+   "sig": "세션 기록",
+   "text": "세션 보고 — 9e37ce98 valve66 — 화면 톤을 대시보드에 맞춤. hotfix156 로 냄"
   }
  ]
 }
