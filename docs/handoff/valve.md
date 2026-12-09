@@ -1,6 +1,6 @@
 # 인수인계 — "VALVE Datasheet 검토" 세션 (상한 15KB · 목표 12KB 아래 · 덧붙이지 말고 고쳐 쓴다)
 
-## 지금 상태 (2026-12-05 · valve66)
+## 지금 상태 (2026-12-09 · valve67)
 
 - 브랜치 `ccr-efbe7e75-n915ze`. 무엇: P&ID 서버(8000) `/valve/` — 대시보드 **Datasheet** 메뉴의 Valve(Ball · Globe · Butterfly · PSV) ·
   Instrument 14종 · 현황판 · Instrument/IO List · 공통 자료.
@@ -67,9 +67,10 @@
   다른 PC 5초 ETag) · ⇩ Excel 실시간 연결(`pds/review.iqy` → `review.html`, Excel 새로 고침). Compare Excel 끝에 필터용 열 2개.
   valve63: 셀 색 · 🖌 서식 복사(xgrid `opt.marks`, 최종 검토 · Rev. 비교) → `PUT /pds/marks {scope,set}`(설정 `pds.marks.{scope}`, 키 '문서|Tag|Row|열', WRITES 안 올림 → 답 캐시 유지, 창마다 v 로 갱신). 최종 검토 색은 Compare Excel 같은 칸에.
   valve64: Rev. 비교 색 → pds_revcompare.xlsx 같은 칸. **PDS Rev. 은 파일 안 값이 먼저**(`pdsrev.ident`: TITLE NO. = 표제란 → 바닥글, REV. = 바닥글 → 표제란,
-  valve65: xgrid 가 모든 열 필터·정렬(▾ · 오른쪽 버튼 메뉴 · `row.g` 묶음, `opt.filter` 없앰) · pds.js `P.undo`(Ctrl+Z: 확정·아님·유사 Tag·색·삭제) ·
-    삭제는 기존 `DELETE /documents/{id}`(휴지통)·`PUT /pds/set` 을 PDS 현황·Rev. 비교·최종 검토에 연결 · PDS 현황 카드(`.pd2`). API 변경 없음.
-  valve66: 화면 톤 = 대시보드 homeTone/macTone (`valve.css` 끝 'valve66 · 톤 맞춤' — 토큰 · 메뉴 · 카드 · 단추만, 표 안 Excel 색은 그대로).
+  valve65·66: xgrid 가 모든 열 필터·정렬·오른쪽 버튼 메뉴 · pds.js `P.undo`(Ctrl+Z) · 삭제(휴지통) · PDS 현황 카드 · 화면 톤 = 대시보드 homeTone (`valve.css` 끝).
+  valve67: **Rev. 순서 = 파일 안 REV.** (`_rev_sorted` · 업로드 순서 아님 · 검토 세트의 짝 우선 `_set_pairs`) · Old/New 목록 `pds.renames`
+    (`GET/PUT /pds/renames` · `_links_all` · 검토 준비 ③ 카드) · compare 가 물린 번호(104A→105A, 105A→106)도 묶음 · `read_page` 'Sr' 줄 어긋난 머리줄(READER_V 6).
+    남은 것: 실 Rev.B PDF 확인 · CV/PSV 표 안 읽음.
   ADVANCE COPY 글/주석, 파일 이름은 없을 때만 · 바닥글 없는 Advance 는 이름 Rev.) — `_proc_parsed` 가 모든 화면의 rev 를 덮음(`_IDENT` 캐시).
   `pair_check` (err: 같은 파일 · Rev. 거꾸로(swap) · 같은 Rev. · 중간 순서 / warn: 번호 다름 · 이름↔안 다름) → `/pds/check` · `/pds/ident` · PUT /pds/set 409.
   검토 준비 화면: 줄 끌어 옮기기 · 매칭 칸에 놓기 · ⇄ 바꾸기 · 경고 '확인함' · 진행 막대 · 줄↔파일 강조 · PDF 보기.

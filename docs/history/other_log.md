@@ -589,3 +589,15 @@
 - 판단: Valve 는 대시보드 안(iframe)에 뜨므로 **대시보드 톤**을 따른다.  `valve.css` 끝에 'valve66 · 톤 맞춤' 한 덩어리 — 색 토큰(--navy · --blue · --bg · --ink) · 메뉴 그라데이션 · 카드/KPI(둥근 18px · 옅은 그림자 · 떠오름) · 단추/칩/입력 · PDS 판(카드 띠 · 메뉴 · 필터 상자).  글꼴은 Pretendard 가 있으면 그것, 없으면 지금 글꼴.
 - 건드리지 않은 것: 표 안의 Excel 색(상태 · 변경 노랑/빨강 · 표 머리) · 배치 · 기능 · JS.  Settings 의 '입체 화면' 을 끄면 평면 그대로(색 토큰만 바뀜).  애니메이션 줄이기 설정을 따름.
 - 시험: test_valve66_tone_follows_dashboard · 시연 서버 캡처(PDS 현황 · 최종 검토 · Valve Dashboard).
+
+## 2026-12-09 · valve67 — PDS: Rev. 순서 뒤집힘 수정 · Old/New Tag 변경 목록 · 'Sr' 머리줄 어긋난 표 읽기
+- 사용자(회사 화면 사진): 이전 = Rev.B/C0, 최신 = Rev.0 으로 넣었는데 Rev. 비교 Excel 이 "Rev.0 vs Rev.B" (이전 Rev.0).
+  원인: `_pds_groups` · `_pds_pairs` · `_pds_pick` 가 **나중에 올린 파일 = 최신** 으로 봄 (Rev.0 을 먼저 올리면 뒤집힘).
+  수정: `_rev_sorted` — 파일 안의 REV. 순서(`pdsrev.ident` rank) · 같은 Rev. 면 나중 업로드 · Rev. 못 읽으면 예전대로.  검토 세트가 있으면 그 짝이 우선(`_set_pairs`).
+- Old/New 목록: 설정 `pds.renames` ({new key: {old, old_tag, new_tag, by, at}}) · `GET/PUT /pds/renames` (items 에 docs · has_new · has_old) · `_links_all` = 목록 + PDS 별 links.
+  `pdsrev.compare`: 묶인 Tag 는 자기 번호와 비교하지 않음 → '104A → 105A' · '105A → 106' 처럼 물려 바뀌는 번호도 됨 (예전: 양쪽에 다 있는 번호의 link 는 무시).
+  화면: 비교 검토 준비 '③ Tag 변경 입력 (Old → New)' — 붙여넣기('Old / New' 한 줄) · 줄 편집 · 적용 여부 표시.  행의 ✕(해제)는 목록에서도 뺌.
+- 실 PDS(261208 Rev.0 3권 · 저장소에 올리지 않음)로 확인: 문서 번호 · Rev.0 정상. 315-…-00007 이 Tag 0 개로 읽힘 → 머리줄의 'Sr' 가 'Tag Number' 보다
+  몇 pt 위라 다른 줄로 갈림 → `process.read_page` 가 바로 아래 줄의 Tag 를 머리줄로 인정 (READER_V 6 — 다시 읽음). 9 Tag 읽힘. Control Valve · PSV 쪽(4·5쪽)은 여전히 안 읽음(양식 다름).
+- 사용자 목록 21쌍: New Tag 는 모두 Rev.0 에 있음.  Old 번호 중 98BDV980003 · 98BDV102 · 98ESDV101 은 Rev.0 에도 있음(105A · 305A 는 물림) → 사용자 확인 필요.
+- 못 한 것: Rev.B PDF · Brownfield PDF 가 이 세션에 없어 실제 비교 Excel 은 못 만듦.  시험 2134 passed.

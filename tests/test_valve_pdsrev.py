@@ -28,7 +28,7 @@ def _row(tag, **kv):
     return base
 
 
-def _pds(sections, rev, extra=False):
+def _pds(sections, rev, extra=False, sr_dy=0.0):
     """sections: [(title, [row dict])] — one page each, after a cover page."""
     doc = pymupdf.open()
     cover = doc.new_page(width=1190, height=842)
@@ -53,7 +53,7 @@ def _pds(sections, rev, extra=False):
         for (h, u), x0 in zip(cols, xs):
             words = h.split()
             half = (len(words) + 1) // 2
-            pg.insert_text((x0 + 1, 85), " ".join(words[:half]), fontsize=4.5)
+            pg.insert_text((x0 + 1, 85 + (sr_dy if h.startswith("Sr") else 0)), " ".join(words[:half]), fontsize=4.5)
             if words[half:]:
                 pg.insert_text((x0 + 1, 100), " ".join(words[half:]), fontsize=4.5)
             if u:
@@ -289,8 +289,12 @@ def test_user_link_makes_a_tag_change(tmp_path):
     from app.valve import pdsrev
     o, n = _parse(tmp_path, "o.pdf", _pds(OLD, "B")), _parse(tmp_path, "n.pdf", _pds(NEW, "0", extra=True))
     links = {"77XV104": {"old": "77XV004", "by": "eng", "at": "2026-11-27T10:00:00"},
-             "77XV200": {"old": "77XV001"}}                                                   # 77XV001 is not a Delete: ignored
+             "77XV999": {"old": "77XV001"}}                                                   # 77XV999 is in neither Rev.: ignored
     R = pdsrev.compare(o, n, links)
+    # valve67 (user 2026-12-09: Old / New 목록의 '104A → 105A' · '105A → 106'): a number still used on the other side can be tied —
+    # 77XV001 of the earlier Rev. became 77XV200, so the newer Rev.'s own 77XV001 is another valve (New)
+    C = {i["tag_key"]: i for i in pdsrev.compare(o, n, {**links, "77XV200": {"old": "77XV001"}})["items"]}
+    assert C["77XV200"]["status"] == "Tag 변경" and C["77XV200"]["old_tag"] == "77XV001" and C["77XV001"]["status"] == "New"
     st = {i["tag_key"]: i for i in R["items"]}
     t = st["77XV104"]
     assert t["status"] == "Tag 변경" and t["old_tag"] == "77XV004" and t["imp"] == {"line_no": "Min", "piping_class": "Med"} and "eng" in t["note"]

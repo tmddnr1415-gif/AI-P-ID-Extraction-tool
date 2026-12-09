@@ -843,7 +843,7 @@ def _rules_fingerprint() -> str:
 
 
 _RULES_FP = _rules_fingerprint()
-VERSION = "valve66"                       # shown in Settings › 정보 and the footer; bump with every package
+VERSION = "valve67"                       # shown in Settings › 정보 and the footer; bump with every package
 
 
 @router.get("/api/valve/version")
@@ -1222,16 +1222,39 @@ def _process_for(con, pid):
     return _PROC_CACHE[key], _doc_ref(con, pid, "process", newest)
 
 
+def _rev_sorted(xs: list) -> list:
+    """valve67 (user 2026-12-09: '이전 Rev.B · 최신 Rev.0 로 올렸는데 Excel 은 이전 Rev.0 · 최신 Rev.B'): the uploads of one PDS number,
+    newest REVISION first — by what the file says (pdsrev.ident: A < B < … < 0 < 1, an Advance Copy after its Rev.), not by
+    which was uploaded later.  The same Rev. twice: the later upload first.  A Rev. nobody can read: the upload order, as before."""
+    rk = [_doc_ident(d).get("rank") for d, _ in xs]
+    if any(r is None for r in rk):
+        return xs
+    return [x for _, x in sorted(zip(rk, xs), key=lambda t: (t[0], t[1][0]["id"]), reverse=True)]
+
+
+def _set_pairs(con, pid) -> dict:
+    """{최신 file's doc_no: (이전 row, parsed, 최신 row, parsed)} of the 검토 세트 — what the engineer matched wins over any order."""
+    out = {}
+    pairs = (_pds_set(con, pid) or {}).get("pairs") or []
+    if pairs:
+        by = {d["id"]: (d, P) for xs in _pds_groups(con, pid).values() for d, P in xs}
+        for p in pairs:
+            a, f = by.get(p[0]), by.get(p[2])
+            if a and f and f[1].get("doc_no"):
+                out[f[1]["doc_no"]] = (a[0], a[1], f[0], f[1])
+    return out
+
+
 def _pds_pairs(con, pid, only: int | None = None) -> list[tuple]:
-    """valve43: (older row, older parsed, newer row, newer parsed) — each document number's newest Rev. and the one before it."""
-    groups: dict = {}
-    for d in _process_docs(con, pid):                    # newest first
-        P = _proc_parsed(d)
-        if P and P.get("doc_no"):
-            groups.setdefault(P["doc_no"], []).append((d, P))
+    """valve43: (older row, older parsed, newer row, newer parsed) — each document number's newest Rev. and the one before it
+    (valve67: by Rev., and a pair of the 검토 세트 as the engineer matched it)."""
+    groups = {dn: xs for dn, xs in _pds_groups(con, pid).items() if not dn.startswith("(문서 번호 없음")}
+    setp = _set_pairs(con, pid) if only is None else {}
     out = []
     for dn, xs in groups.items():
-        if only is not None:
+        if dn in setp:
+            out.append(setp[dn])
+        elif only is not None:
             i = next((i for i, (d, _) in enumerate(xs) if d["id"] == only), None)
             if i is None or i + 1 >= len(xs):
                 continue
@@ -1263,7 +1286,7 @@ def _pds_groups(con, pid) -> dict:
         P = _proc_parsed(d)
         if P:
             groups.setdefault(P.get("doc_no") or f"(문서 번호 없음 #{d['id']})", []).append((d, P))
-    return groups
+    return {dn: _rev_sorted(xs) for dn, xs in groups.items()}
 
 
 def _pds_pick(con, pid, doc_no: str, old: int | None = None, new: int | None = None):
@@ -1271,8 +1294,13 @@ def _pds_pick(con, pid, doc_no: str, old: int | None = None, new: int | None = N
     and the one before it.  None when that number has fewer than two uploads."""
     xs = _pds_groups(con, pid).get(doc_no) or []
     by = {d["id"]: (d, P) for d, P in xs}
+    if not old and not new:
+        sp = _set_pairs(con, pid).get(doc_no)
+        if sp:
+            return sp
     n = by.get(new) if new else (xs[0] if xs else None)
-    o = by.get(old) if old else next((x for x in xs if n and x[0]["id"] < n[0]["id"]), None)
+    i = xs.index(n) if n in xs else -1
+    o = by.get(old) if old else (xs[i + 1] if n and i + 1 < len(xs) else None)
     if not n or not o or o[0]["id"] == n[0]["id"]:
         return None
     return o[0], o[1], n[0], n[1]
@@ -1285,6 +1313,22 @@ def _pds_links(con, pid, doc_no: str) -> dict:
         return json.loads(r["value"]) if r and r.get("value") else {}
     except ValueError:
         return {}
+
+
+def _pds_renames(con, pid) -> dict:
+    """valve67 (user 2026-12-09: '비교 시작 전 이전 Tag → 최신 Tag 변경을 적으면 출력에 반영'): the engineer's Old / New tag list of
+    the project ({new tag_key: {old, old_tag, new_tag, by, at}}) — applied in every PDS where the new tag is in the newer Rev.
+    and the old tag in the earlier one."""
+    r = store.one(con, "SELECT value FROM project_setting WHERE project_id=? AND key=?", ref_pid(con, pid), "pds.renames")
+    try:
+        return json.loads(r["value"]) if r and r.get("value") else {}
+    except ValueError:
+        return {}
+
+
+def _links_all(con, pid, doc_no: str) -> dict:
+    """The links a comparison uses: the project's Old / New list, then what was set on this PDS's own rows (that wins)."""
+    return {**_pds_renames(con, pid), **_pds_links(con, pid, doc_no)}
 
 
 def _pds_sims(con, pid, doc_no: str) -> dict:
@@ -1324,7 +1368,7 @@ async def pds_sim_put(pid: int, request: Request):
 
 
 def _pds_cmp(con, pid, oP: dict, nP: dict) -> dict:
-    return pdsrev.compare(oP, nP, _pds_links(con, pid, nP.get("doc_no", "")))
+    return pdsrev.compare(oP, nP, _links_all(con, pid, nP.get("doc_no", "")))
 
 
 @router.put("/api/valve/projects/{pid}/pds/links")
@@ -1353,6 +1397,10 @@ async def pds_links_put(pid: int, request: Request):
             L[nk] = {"old": ok, "by": _user(request), "at": store.now()}
         else:
             L.pop(nk, None)
+            G = _pds_renames(con, pid)                        # valve67: ✕ on a pair of the Old / New list takes it off the list
+            if G.pop(nk, None) is not None:
+                con.execute("INSERT OR REPLACE INTO project_setting(project_id, key, value, by, at) VALUES (?,?,?,?,?)",
+                            (rp, "pds.renames", json.dumps(G, ensure_ascii=False), _user(request), store.now()))
         con.execute("INSERT OR REPLACE INTO project_setting(project_id, key, value, by, at) VALUES (?,?,?,?,?)",
                     (rp, f"pds.links.{doc_no}", json.dumps(L, ensure_ascii=False), _user(request), store.now()))
         store.audit(con, rp, None, f"pds.links.{doc_no}", "pds-link", None, f"{nk} ← {ok or '(해제)'}" + (f" · 변경 의심 아님={b['dismiss']}" if "dismiss" in b else ""), _user(request), doc_no)
@@ -1549,14 +1597,15 @@ def _pr_docs_build(con, pid, doc_no: str = "", sel: str = "") -> list[dict]:
         if len(p) > 1:
             lat = by.get(p[1]) if p[1] else None
         else:
-            lat = next((x for x in xs if x[0]["id"] < fin[0]["id"] and x[0]["id"] > prv[0]["id"]), None)
+            a, b = xs.index(fin), xs.index(prv)
+            lat = xs[a + 1] if b - a > 1 else None
         out.append(_pr_one(con, pid, dn, prv, lat, fin, xs))
     return out
 
 
 def _pr_one(con, pid, dn: str, prv, lat, fin, xs=None) -> dict:
     from app.valve import prreview
-    R = prreview.review(prv[1], lat[1] if lat else None, fin[1], _pds_links(con, pid, dn), _pds_sims(con, pid, dn))
+    R = prreview.review(prv[1], lat[1] if lat else None, fin[1], _links_all(con, pid, dn), _pds_sims(con, pid, dn))
     xs = xs or [x for x in (fin, lat, prv) if x]
     return {"doc_no": dn, "area": _pds_area(con, pid, dn), "title": fin[1].get("title", ""),
             "revs": _pr_labels(prv, lat, fin),
@@ -1596,6 +1645,65 @@ def _pds_set(con, pid) -> dict:
         return json.loads(r["value"]) if r and r.get("value") else {}
     except ValueError:
         return {}
+
+
+def _rename_rows(con, pid, G: dict) -> list[dict]:
+    """The Old / New list with where each pair lands: the PDS numbers whose newer Rev. has the new tag and an earlier Rev. the old one."""
+    tags = {}
+    for dn, xs in _pds_groups(con, pid).items():
+        tags[dn] = [set(pdsrev._rows(P)[0]) for _, P in xs]   # newest first
+    out = []
+    for nk, L in G.items():
+        hit, has_new, has_old = [], False, False
+        for dn, ts in tags.items():
+            n_in = any(nk in t for t in ts)
+            o_in = any(L.get("old") in t for t in ts)
+            has_new, has_old = has_new or n_in, has_old or o_in
+            if any(nk in ts[i] and any(L.get("old") in t for t in ts[i + 1:]) for i in range(len(ts))):
+                hit.append(dn)
+        out.append({"old": L.get("old_tag") or L.get("old"), "new": L.get("new_tag") or nk, "by": L.get("by", ""), "at": L.get("at", ""),
+                    "docs": hit, "has_new": has_new, "has_old": has_old})
+    return out
+
+
+@router.get("/api/valve/projects/{pid}/pds/renames")
+def pds_renames_get(pid: int):
+    con = store.connect()
+    try:
+        return {"items": _rename_rows(con, pid, _pds_renames(con, pid))}
+    finally:
+        con.close()
+
+
+@router.put("/api/valve/projects/{pid}/pds/renames")
+async def pds_renames_put(pid: int, request: Request):
+    """valve67: save the whole Old / New list ({items: [{old, new}]}) — one old tag per new tag; the same pair twice is one."""
+    b = await request.json()
+    con = store.connect()
+    try:
+        was, G, bad = _pds_renames(con, pid), {}, []
+        for it in b.get("items") or []:
+            ot, nt = str(it.get("old") or "").strip(), str(it.get("new") or "").strip()
+            ok, nk = schema.norm_tag(ot), schema.norm_tag(nt)
+            if not ok and not nk:
+                continue
+            if not ok or not nk or ok == nk:
+                bad.append(f"{ot or '(빈 칸)'} / {nt or '(빈 칸)'}")
+                continue
+            if nk in G:                                       # the same pair twice is one · two old tags for one new tag: the first stays
+                if G[nk]["old"] != ok:
+                    bad.append(f"{nt} 의 이전 Tag 가 둘 ({G[nk]['old_tag']} · {ot})")
+                continue
+            keep = was.get(nk) if (was.get(nk) or {}).get("old") == ok else None
+            G[nk] = {"old": ok, "old_tag": ot, "new_tag": nt, "by": (keep or {}).get("by") or _user(request), "at": (keep or {}).get("at") or store.now()}
+        rp = ref_pid(con, pid)
+        con.execute("INSERT OR REPLACE INTO project_setting(project_id, key, value, by, at) VALUES (?,?,?,?,?)",
+                    (rp, "pds.renames", json.dumps(G, ensure_ascii=False), _user(request), store.now()))
+        store.audit(con, rp, None, "pds.renames", "pds-renames", None, f"Tag 변경 목록 {len(G)}쌍", _user(request), "")
+        con.commit()
+        return {"items": _rename_rows(con, pid, G), "skipped": bad}
+    finally:
+        con.close()
 
 
 @router.get("/api/valve/projects/{pid}/pds/set")
