@@ -268,7 +268,7 @@ async function renderCmp(keep) {                          // keep = after a link
         const m = j ? ' xm' : '', sv = typeof kind === 'object' ? kind : null;
         const rowLab = sv ? '변경 의심' : { o: '이전', n: '최신', i: '중요도' }[kind];
         const revLab = sv ? `Rev.${sv.side === 'old' ? i._or : i._nr}` : kind === 'o' ? `Rev.${i._or}` : kind === 'n' ? `Rev.${i._nr}` : '';
-        const cells = [{ v: j ? '' : n + 1, c: 'xn' + m }, ...(one ? [] : [{ v: j ? '' : i._doc, c: 'xm0' + m, t: i._doc }]), { v: j ? '' : i.status, c: `xs ${sc}${m}`, t: i.status },
+        const cells = [{ v: j ? '' : n + 1, c: 'xn' + m }, ...(one ? [] : [{ v: j ? '' : i._doc, c: 'xm0' + m, t: i._doc }]), { v: j ? '' : i.status + (i.sim ? ` (유사 Tag: ${i.sim})` : ''), c: `xs ${sc}${m}`, t: i.sim ? `${i.status} — 유사 Tag ${i.sim} (같은 Line Size · Pipe Class 의 기존 Tag, 참고)` : i.status },
           j === 1 && susp(i) ? { v: susp(i), c: 'xsus xm', t: `${susp(i)} — Location 이 비슷하고 Line Size · (Line 번호 또는 P&ID) 가 같음 · 참고 표시, 상태는 그대로 · ${i.status === 'New' ? "'이전 Tag 지정' 에서 확정" : '최신 Rev. 의 그 Tag 에서 확정'}` }
             : sv ? { v: `↳ ${sv.tag}`, c: 'xsusr xm', t: `변경 의심 Tag ${sv.tag} — 아래 칸은 이 Tag 의 Process Data` }
             : { v: j ? '' : i.tag, c: 'xb' + m, t: i.tag },
