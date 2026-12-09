@@ -601,3 +601,10 @@
   몇 pt 위라 다른 줄로 갈림 → `process.read_page` 가 바로 아래 줄의 Tag 를 머리줄로 인정 (READER_V 6 — 다시 읽음). 9 Tag 읽힘. Control Valve · PSV 쪽(4·5쪽)은 여전히 안 읽음(양식 다름).
 - 사용자 목록 21쌍: New Tag 는 모두 Rev.0 에 있음.  Old 번호 중 98BDV980003 · 98BDV102 · 98ESDV101 은 Rev.0 에도 있음(105A · 305A 는 물림) → 사용자 확인 필요.
 - 못 한 것: Rev.B PDF · Brownfield PDF 가 이 세션에 없어 실제 비교 Excel 은 못 만듦.  시험 2134 passed.
+
+## 2026-12-09 · valve68 — Rev. 비교 Excel: New 의 유사 Tag 를 Status 에 · Status 셀 병합
+- 사용자(Excel 사진): "New Tag 는 Line Size 와 Material 을 보고 Status 에 유사 Tag 입력 · Status 는 같은 No 셀병합".
+- `pdsrev.similar_tag(row, pool)`: 최신 Rev. 의 기존 Tag(Changed · No Change · Tag 변경) 중 **Line Size 같고 Pipe Class 같은**(PDS 에 재질 칸이 없어 Pipe Class 가 재질) 것만 →
+  기능 글자(BDV·ESDV·XV) · Valve type · 구분 · 번호 끝자리 같은 길이 · Design Pressure 가까운 순.  없으면 빈칸(만들지 않음).  `compare` 의 New 항목에 `sim`.
+- `pdsrev.workbook`: Status = "New\n(유사 Tag: X)" (영문 'Similar Tag') · Status 열을 No 처럼 그 Tag 의 줄 전체로 병합.  Rev. 비교 화면 Status 칸에도 같은 글.  API `/pds/compare` items 에 `sim`.
+- 실 PDS(Rev.B/C0 → 261208 Rev.0) 확인: New 59개 중 58개에 유사 Tag (98BDV980003 만 같은 Size·Class 기존 Tag 없음).  시험 2135 passed.

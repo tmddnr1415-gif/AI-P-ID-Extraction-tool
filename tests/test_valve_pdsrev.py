@@ -436,3 +436,28 @@ def test_pds_title_and_selector(tmp_path):
     js = Path("app/static/valve/pds.js").read_text(encoding="utf-8")
     assert "function docBar(" in js and js.count("bindDocBar(el,") == 7 and "const inSel = " in js       # 현황 · Summary · Rev. 비교 · Tag 목록 · 최종 검토 (×2)
     assert "CS.flatMap(c => c.items)" in js                                                        # several PDS in one sheet
+
+
+def test_valve68_new_tag_similar_by_line_size_and_pipe_class_and_status_merged(tmp_path):
+    """valve68 (user 2026-12-09): a New tag's similar tag (same Line Size and Pipe Class, an existing tag) goes into the Status
+    cell 'New\n(유사 Tag: X)', and Status is merged over the tag's rows like No."""
+    import io
+    import openpyxl
+    from app.valve import pdsrev
+    pool = {"A1": {"tag": "98ESDV117", "line_size": '6"', "piping_class": "1C3AS1", "section": "On-Off", "valve_type": "Ball"},
+            "A2": {"tag": "98ESDV118", "line_size": '6"', "piping_class": "1C3AS1", "section": "On-Off", "valve_type": "Ball"},
+            "A3": {"tag": "98BDV118", "line_size": '6"', "piping_class": "1C3AS1", "section": "On-Off", "valve_type": "Ball"},
+            "A4": {"tag": "98ESDV317", "line_size": '8"', "piping_class": "1C3AS1", "section": "On-Off", "valve_type": "Ball"}}
+    new = {"tag": "98ESDV317", "tag_key": "98ESDV317X", "line_size": '6 "', "piping_class": "1C3AS1", "section": "On-Off", "valve_type": "Ball"}
+    assert pdsrev.similar_tag(new, pool) == "98ESDV117"                  # same size + class, same letters, same tail '17'
+    assert pdsrev.similar_tag({**new, "piping_class": "XC0K8"}, pool) == ""   # no tag of that material → nothing made up
+    o, n = _parse(tmp_path, "o.pdf", _pds(OLD, "B")), _parse(tmp_path, "n.pdf", _pds(NEW, "0", extra=True))
+    R = pdsrev.compare(o, n)
+    news = [i for i in R["items"] if i["status"] == "New"]
+    assert news and all("sim" in i for i in news)
+    wb = openpyxl.load_workbook(io.BytesIO(pdsrev.workbook([{"doc_no": DN, "area": "", "old_rev": "B", "new_rev": "0", "old_name": "o", "new_name": "n", "result": R}])))
+    ws = wb.worksheets[1]
+    assert sum(1 for m in ws.merged_cells.ranges if m.min_col == 2) == len(R["items"])
+    for i in news:
+        r = next(r for r in range(5, ws.max_row + 1) if ws.cell(r, 3).value == i["tag"])
+        assert ws.cell(r, 2).value == ("New" + (f"\n(유사 Tag: {i['sim']})" if i["sim"] else ""))

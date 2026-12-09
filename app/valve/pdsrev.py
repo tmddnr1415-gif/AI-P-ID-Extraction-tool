@@ -267,6 +267,14 @@ def compare(old: dict, new: dict, links: dict | None = None) -> dict:
                 "why": why.get((t, it["tag"]) if it["status"] == "New" else (it["tag"], t), []),
                 "values": {k: (theirs or {}).get(k) for k, _ in FIELDS},
                 "diff": [k for k, _ in FIELDS if k in both and judge(k, (mine or {}).get(k), (theirs or {}).get(k))]})
+    # valve68 (user 2026-12-09: 'New Tag 는 Line Size 와 Material 을 보고 Status 에 유사 Tag'): a New tag's nearest EXISTING tag
+    # of the newer Rev. — the same Line Size and the same Pipe Class (the PDS's material: '1C3AS1' · 'XC0K8'), then the same
+    # function letters (BDV · ESDV · XV), valve type, section and the longest same tail of the number.  None of the same Line
+    # Size and Pipe Class → none (nothing made up).  Reference only — the status stays New.
+    exist = {it["tag_key"]: it["new"] for it in items if it["status"] in ("Changed", "No Change", RENAMED) and it["new"]}
+    for it in items:
+        if it["status"] == "New":
+            it["sim"] = similar_tag(it["new"], exist)
     order = {k: i for i, k in enumerate(N)}
     oorder = {k: i for i, k in enumerate(O)}
     rank = {"Delete": 2, "New": 0}
@@ -474,6 +482,42 @@ def title_of(text_pages: list[str]) -> str:
     return re.sub(r"\s+,", ",", best)[:200]
 
 
+def _func(tag) -> str:
+    m = re.match(r"^\d*([A-Z]+)", schema.norm_tag(str(tag or "")))
+    return m.group(1) if m else ""
+
+
+def _tail(a, b) -> int:
+    a, b = re.sub(r"\D", "", str(a or "")), re.sub(r"\D", "", str(b or ""))
+    n = 0
+    while n < min(len(a), len(b)) and a[-1 - n] == b[-1 - n]:
+        n += 1
+    return n
+
+
+def similar_tag(row: dict | None, pool: dict) -> str:
+    """valve68: the tag of pool (tag_key → row) most like row — same Line Size and same Pipe Class required, then function letters ·
+    valve type · section · the same tail of the number · the nearest Design Pressure.  '' when none has that Line Size and Pipe Class."""
+    if not row:
+        return ""
+    ls, pc = _size(row.get("line_size")), _txt(row.get("piping_class"))
+    if not ls or _blank(ls) or not pc or _blank(pc):
+        return ""
+
+    def dp(r):
+        m = re.search(r"-?\d+(?:\.\d+)?", str((r or {}).get("design_pressure") or ""))
+        return float(m.group(0)) if m else None
+    d0, ranked = dp(row), []
+    for k, r in pool.items():
+        if k == row.get("tag_key") or _size(r.get("line_size")) != ls or _txt(r.get("piping_class")) != pc:
+            continue
+        d1 = dp(r)
+        ranked.append(((-(_func(r.get("tag")) == _func(row.get("tag"))), -(_txt(r.get("valve_type")) == _txt(row.get("valve_type"))),
+                        -(r.get("section") == row.get("section")), -_tail(r.get("tag"), row.get("tag")),
+                        abs(d1 - d0) if d0 is not None and d1 is not None else 9e9, k), r["tag"]))
+    return min(ranked)[1] if ranked else ""
+
+
 def tagkey(t: str) -> str:
     return schema.norm_tag(t)
 
@@ -491,7 +535,7 @@ LANGS = ("ko", "en")
 T = {
     "ko": {
         "prev": "이전", "new": "최신", "imp": "중요도", "spare": "이전 Tag", "overall": "중요도(종합)", "note": "비고 / 사유",
-        "suspect": '(변경 의심 "{t}")', "susrow": '변경 의심', "no_prev": "(이전 Rev. 없음)", "no_new": "({r} 미확인)", "high_sheet": "High 변경 목록", "size_sheet": "Summary (Sizing 영향)",
+        "suspect": '(변경 의심 "{t}")', "susrow": '변경 의심', "sim": "유사 Tag", "no_prev": "(이전 Rev. 없음)", "no_new": "({r} 미확인)", "high_sheet": "High 변경 목록", "size_sheet": "Summary (Sizing 영향)",
         "sheet_title": "{L}. {dn}{area} – {o} vs {n} Process Data 변경 비교",
         "sheet_note": "각 Tag: 1행 이전 Rev. / 2행 최신 {n}(변경값 붉은 글씨) / 3행 중요도(변경 항목별 High·Med·Min). "
                       "Status·Tag·종합 중요도는 1행에만 표기. 중요도 기준은 Summary 시트 참조.",
@@ -540,7 +584,7 @@ T = {
     },
     "en": {
         "prev": "Previous", "new": "Latest", "imp": "Importance", "spare": "Previous Tag", "overall": "Overall Importance", "note": "Remarks / Reason",
-        "suspect": '(suspected rename "{t}")', "susrow": 'Suspected', "no_prev": "(not in previous Rev.)", "no_new": "(not found in {r})", "high_sheet": "High Changes", "size_sheet": "Summary (Sizing Impact)",
+        "suspect": '(suspected rename "{t}")', "susrow": 'Suspected', "sim": "Similar Tag", "no_prev": "(not in previous Rev.)", "no_new": "(not found in {r})", "high_sheet": "High Changes", "size_sheet": "Summary (Sizing Impact)",
         "sheet_title": "{L}. {dn}{area} – {o} vs {n} Process Data Change Comparison",
         "sheet_note": "Each tag: row 1 previous Rev. / row 2 latest {n} (changed values in red) / row 3 importance (High·Med·Min per changed item). "
                       "Status, Tag and overall importance on row 1 only. Importance criteria: see the Summary sheet.",
@@ -703,7 +747,7 @@ def workbook(docs: list[dict], lang: str = "ko", marks: dict | None = None) -> b
                     ws.cell(rr, ci["location"], L_["no_new"].format(r=n_r))
             ws.row_dimensions[r + nb - 1].height = 15
             ws.cell(r, 1, no).alignment = mid
-            c = ws.cell(r, 2, SL(st))
+            c = ws.cell(r, 2, SL(st) + (f"\n({L_['sim']}: {it['sim']})" if st == "New" and it.get("sim") else ""))
             c.fill = fill(FILL_STATUS.get(st, ""))
             ws.cell(r, 3, it["tag"])
             ws.cell(r, 4, it.get("old_tag") or None)
@@ -729,8 +773,9 @@ def workbook(docs: list[dict], lang: str = "ko", marks: dict | None = None) -> b
                         if mk.get("fg") or mk.get("b"):
                             c.font = Font(size=c.font.sz or 9, bold=bool(mk.get("b")) or bool(c.font.b), italic=c.font.i,
                                           color=mk.get("fg") or (c.font.color.rgb if c.font.color and isinstance(c.font.color.rgb, str) else None))
-            for col in (1, nAL, nAM):
+            for col in (1, 2, nAL, nAM):                    # valve68: Status merged over the tag's rows too (the same No)
                 ws.merge_cells(start_row=r, start_column=col, end_row=r + nb - 1, end_column=col)
+            ws.cell(r, 2).alignment = mid
             for k, lv in it["imp"].items():
                 label = dict(FIELDS)[k]
                 if lv == "High":

@@ -1,6 +1,6 @@
 # 인수인계 — "VALVE Datasheet 검토" 세션 (상한 15KB · 목표 12KB 아래 · 덧붙이지 말고 고쳐 쓴다)
 
-## 지금 상태 (2026-12-09 · valve67)
+## 지금 상태 (2026-12-09 · valve68)
 
 - 브랜치 `ccr-efbe7e75-n915ze`. 무엇: P&ID 서버(8000) `/valve/` — 대시보드 **Datasheet** 메뉴의 Valve(Ball · Globe · Butterfly · PSV) ·
   Instrument 14종 · 현황판 · Instrument/IO List · 공통 자료.
@@ -59,18 +59,15 @@
   API `GET /pds/review?doc_no=&sel={doc:[이전,최신|0,최종]}` · `GET /pds_review.xlsx?kind=compare|qty`. Excel = v9 양식 Compare(Summary Ball/Butterfly)
   · Q'ty 양식(A..I 이전 표 · L..W 이전 목록 · Y..AJ 최종 표 · AM..AY 최종 목록, COUNTIFS). Rating = Pipe Class 첫 글자(1/3/6/9/X), 그 밖 빈칸.
   valve60 (속도): 예열 'pds' 단계가 PDS 를 한 번 읽음(`GET /pds/progress`) · 'pds-view' 가 답을 `_cached`(ETag) · `_PR_MEMO` · Excel 모양 캐시.
-  valve61 (사용자 '유사태그 · 확정 선택'): 최종 검토 최종 행 — New 는 '이전 Tag 지정…'(기존 PUT /pds/links, ★변경 의심 먼저) · Tag 변경 ✕ 해제 ·
-  New/HOLD 유사 Tag 후보 5개 고르기 · ✓ 확정 → `PUT /pds/sim {doc_no,tag,sim}`(빈값=자동), 설정 `pds.sim.{doc}`. Excel 검토 의견 '(사용자 확정 · 누가 날짜)'.
-  valve62 (사용자 '비교 검토 UI'): 메뉴 '비교 검토 준비'(#pin) — 이전 · 최신 PDF 넣는 곳 둘 → 목록(`POST /pds/peek` 앞 3쪽만 · 저장 안 함 · 같은 바이트면 기존 id)
-  → 매칭 표(같은 번호 자동 · 이전 · 중간 Rev. 직접 고르기) → 검토 시작 = 새 파일만 업로드(job 에 ids) 후 `PUT /pds/set` → 최종 검토 `sel=set`
-  (`_pr_pairs`: 번호 달라도 짝). 최종 검토: 헤더 ▾ Excel 필터(xgrid `opt.filter`) · ⧉ 새 창 · 실시간(같은 브라우저 BroadcastChannel → PDS.changed,
-  다른 PC 5초 ETag) · ⇩ Excel 실시간 연결(`pds/review.iqy` → `review.html`, Excel 새로 고침). Compare Excel 끝에 필터용 열 2개.
+  valve61: 최종 검토 New 의 '이전 Tag 지정' · 유사 Tag 확정(`PUT /pds/sim`, 설정 `pds.sim.{문서}`) — 자세히 other_log.
+  valve62: 메뉴 '비교 검토 준비'(#pin) — 이전 · 최신 PDF 넣기 → 매칭 → 검토 세트 `pds.set`(`GET/PUT /pds/set`) · `POST /pds/peek` · 엑셀 실시간 연결(`review.html`·`.iqy`). 자세히 other_log.
   valve63: 셀 색 · 🖌 서식 복사(xgrid `opt.marks`, 최종 검토 · Rev. 비교) → `PUT /pds/marks {scope,set}`(설정 `pds.marks.{scope}`, 키 '문서|Tag|Row|열', WRITES 안 올림 → 답 캐시 유지, 창마다 v 로 갱신). 최종 검토 색은 Compare Excel 같은 칸에.
   valve64: Rev. 비교 색 → pds_revcompare.xlsx 같은 칸. **PDS Rev. 은 파일 안 값이 먼저**(`pdsrev.ident`: TITLE NO. = 표제란 → 바닥글, REV. = 바닥글 → 표제란,
   valve65·66: xgrid 가 모든 열 필터·정렬·오른쪽 버튼 메뉴 · pds.js `P.undo`(Ctrl+Z) · 삭제(휴지통) · PDS 현황 카드 · 화면 톤 = 대시보드 homeTone (`valve.css` 끝).
   valve67: **Rev. 순서 = 파일 안 REV.** (`_rev_sorted` · 업로드 순서 아님 · 검토 세트의 짝 우선 `_set_pairs`) · Old/New 목록 `pds.renames`
     (`GET/PUT /pds/renames` · `_links_all` · 검토 준비 ③ 카드) · compare 가 물린 번호(104A→105A, 105A→106)도 묶음 · `read_page` 'Sr' 줄 어긋난 머리줄(READER_V 6).
-    남은 것: 실 Rev.B PDF 확인 · CV/PSV 표 안 읽음.
+    valve68: Rev. 비교 Status = 'New (유사 Tag: X)' (`pdsrev.similar_tag` = 같은 Line Size+Pipe Class 의 기존 Tag) · Status 셀 병합.
+    남은 것: CV/PSV 표 안 읽음 · Brownfield PDF.
   ADVANCE COPY 글/주석, 파일 이름은 없을 때만 · 바닥글 없는 Advance 는 이름 Rev.) — `_proc_parsed` 가 모든 화면의 rev 를 덮음(`_IDENT` 캐시).
   `pair_check` (err: 같은 파일 · Rev. 거꾸로(swap) · 같은 Rev. · 중간 순서 / warn: 번호 다름 · 이름↔안 다름) → `/pds/check` · `/pds/ident` · PUT /pds/set 409.
   검토 준비 화면: 줄 끌어 옮기기 · 매칭 칸에 놓기 · ⇄ 바꾸기 · 경고 '확인함' · 진행 막대 · 줄↔파일 강조 · PDF 보기.
