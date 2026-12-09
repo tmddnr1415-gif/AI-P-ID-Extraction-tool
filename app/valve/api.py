@@ -843,7 +843,7 @@ def _rules_fingerprint() -> str:
 
 
 _RULES_FP = _rules_fingerprint()
-VERSION = "valve69"                       # shown in Settings › 정보 and the footer; bump with every package
+VERSION = "valve70"                       # shown in Settings › 정보 and the footer; bump with every package
 
 
 @router.get("/api/valve/version")
@@ -1380,8 +1380,110 @@ async def pds_sim_put(pid: int, request: Request):
         con.close()
 
 
+def _pds_simlist(con, pid) -> dict:
+    """valve70 (user 2026-12-09: '유사 tag 는 첨부 사진(엔지니어 목록) 기준이 우선'): the project's New / 유사 Tag list
+    ({new tag_key: {sim, new_tag, by, at}}) — used in every PDS where that New tag is."""
+    r = store.one(con, "SELECT value FROM project_setting WHERE project_id=? AND key=?", ref_pid(con, pid), "pds.simlist")
+    try:
+        return json.loads(r["value"]) if r and r.get("value") else {}
+    except ValueError:
+        return {}
+
+
+def _sims_all(con, pid, doc_no: str) -> dict:
+    """The similar tags the engineer chose: the project list, then this PDS's own choice on the 최종 검토 screen (that wins)."""
+    return {**_pds_simlist(con, pid), **_pds_sims(con, pid, doc_no)}
+
+
+_REF_MEMO: dict = {}
+
+
+def _pds_ref(con, pid) -> dict:
+    """valve70: {tag_key: row} of every PDS of the project — the newest Rev. of each number first (an engineer's similar tag
+    may stand in another PDS: '98ESDV112 → 98ESDV980109')."""
+    G = _pds_groups(con, pid)
+    key = (pid, tuple(sorted(d["id"] for xs in G.values() for d, _ in xs)))
+    if key not in _REF_MEMO:
+        ref: dict = {}
+        for depth in range(max((len(xs) for xs in G.values()), default=0)):
+            for xs in G.values():
+                if depth < len(xs):
+                    for k, r in pdsrev._rows(xs[depth][1])[0].items():
+                        ref.setdefault(k, r)
+        _REF_MEMO.clear()
+        _REF_MEMO[key] = ref
+    return _REF_MEMO[key]
+
+
 def _pds_cmp(con, pid, oP: dict, nP: dict) -> dict:
-    return pdsrev.compare(oP, nP, _links_all(con, pid, nP.get("doc_no", "")))
+    dn = nP.get("doc_no", "")
+    return pdsrev.compare(oP, nP, _links_all(con, pid, dn), _sims_all(con, pid, dn), _pds_ref(con, pid))
+
+
+def _simlist_rows(con, pid, M: dict) -> list[dict]:
+    """The New / 유사 Tag list with what the tool found: where the New tag is, and whether the similar tag fits (Size · Pipe Class · Body)."""
+    ref = _pds_ref(con, pid)
+    where: dict = {}
+    hold: dict = {}
+    for dn, xs in _pds_groups(con, pid).items():
+        if xs:
+            for k in pdsrev._rows(xs[0][1])[0]:
+                where.setdefault(k, []).append(dn)
+            for t in xs[0][1].get("missing") or []:      # 'X is missing' on the newest Rev. → a HOLD tag, no values yet
+                hold.setdefault(pdsrev.tagkey(t), []).append(dn)
+    out = []
+    for nk, v in M.items():
+        row, cand = ref.get(nk), ref.get(pdsrev.tagkey(v.get("sim", "")))
+        if not cand:
+            why = "유사 Tag 가 PDS 에 없음"
+        elif row:
+            why = pdsrev.sim_mismatch(row, cand)
+        else:
+            why = "" if nk in hold else "New Tag 가 올린 PDS 에 없음 (그 Tag 가 있는 파일을 올리면 적용)"
+            where.setdefault(nk, hold.get(nk, []))
+        out.append({"new": v.get("new_tag") or nk, "sim": v.get("sim", ""), "by": v.get("by", ""), "at": v.get("at", ""),
+                    "docs": where.get(nk, []), "ok": not why, "why": why})
+    return out
+
+
+@router.get("/api/valve/projects/{pid}/pds/simlist")
+def pds_simlist_get(pid: int):
+    con = store.connect()
+    try:
+        return {"items": _simlist_rows(con, pid, _pds_simlist(con, pid))}
+    finally:
+        con.close()
+
+
+@router.put("/api/valve/projects/{pid}/pds/simlist")
+async def pds_simlist_put(pid: int, request: Request):
+    """valve70: save the whole New / 유사 Tag list ({items: [{new, sim}]}).  A pair that does not fit (Size · Pipe Class · Body)
+    is kept but not used — the comparison then gives a tag of the same size and material instead, and says so."""
+    b = await request.json()
+    con = store.connect()
+    try:
+        was, M, bad = _pds_simlist(con, pid), {}, []
+        for it in b.get("items") or []:
+            nt, st = str(it.get("new") or "").strip(), str(it.get("sim") or "").strip()
+            nk, sk = schema.norm_tag(nt), schema.norm_tag(st)
+            if not nk and not sk:
+                continue
+            if not nk or not sk or nk == sk:
+                bad.append(f"{nt or '(빈 칸)'} / {st or '(빈 칸)'}")
+                continue
+            if nk in M and schema.norm_tag(M[nk]["sim"]) != sk:
+                bad.append(f"{nt} 의 유사 Tag 가 둘 ({M[nk]['sim']} · {st})")
+                continue
+            keep = was.get(nk) if schema.norm_tag((was.get(nk) or {}).get("sim", "")) == sk else None
+            M[nk] = {"sim": st, "new_tag": nt, "by": (keep or {}).get("by") or _user(request), "at": (keep or {}).get("at") or store.now()}
+        rp = ref_pid(con, pid)
+        con.execute("INSERT OR REPLACE INTO project_setting(project_id, key, value, by, at) VALUES (?,?,?,?,?)",
+                    (rp, "pds.simlist", json.dumps(M, ensure_ascii=False), _user(request), store.now()))
+        store.audit(con, rp, None, "pds.simlist", "pds-simlist", None, f"유사 Tag 목록 {len(M)}쌍", _user(request), "")
+        con.commit()
+        return {"items": _simlist_rows(con, pid, M), "skipped": bad}
+    finally:
+        con.close()
 
 
 @router.put("/api/valve/projects/{pid}/pds/links")
@@ -1501,7 +1603,7 @@ def pds_compare(pid: int, doc_no: str, old: int | None = None, new: int | None =
             return _err("이 문서 번호는 올린 Rev. 이 하나뿐입니다 — 수정 PDS 를 올리면 비교합니다", 404)
         od, oP, nd, nP = x
         R = _pds_cmp(con, pid, oP, nP)
-        items = [{"status": it["status"], "tag": it["tag"], "tag_key": it["tag_key"], "old_tag": it.get("old_tag", ""), "sim": it.get("sim", ""), "link": it.get("link"), "suspect": it.get("suspect", []), "suspect_vals": it.get("suspect_vals", []), "section": it["section"], "overall": it["overall"], "imp": it["imp"],
+        items = [{"status": it["status"], "tag": it["tag"], "tag_key": it["tag_key"], "old_tag": it.get("old_tag", ""), "sim": it.get("sim", ""), "sim_note": it.get("sim_note", ""), "link": it.get("link"), "suspect": it.get("suspect", []), "suspect_vals": it.get("suspect_vals", []), "section": it["section"], "overall": it["overall"], "imp": it["imp"],
                   "note": pdsrev.delete_note(it, nP.get("rev", "")) if it["status"] == "Delete" else it["note"],
                   "old": {k: (it["old"] or {}).get(k) for k, _ in pdsrev.FIELDS} if it["old"] else None,
                   "new": {k: (it["new"] or {}).get(k) for k, _ in pdsrev.FIELDS} if it["new"] else None} for it in R["items"]]
@@ -1618,7 +1720,7 @@ def _pr_docs_build(con, pid, doc_no: str = "", sel: str = "") -> list[dict]:
 
 def _pr_one(con, pid, dn: str, prv, lat, fin, xs=None) -> dict:
     from app.valve import prreview
-    R = prreview.review(prv[1], lat[1] if lat else None, fin[1], _links_all(con, pid, dn), _pds_sims(con, pid, dn))
+    R = prreview.review(prv[1], lat[1] if lat else None, fin[1], _links_all(con, pid, dn), _sims_all(con, pid, dn), _pds_ref(con, pid))
     xs = xs or [x for x in (fin, lat, prv) if x]
     return {"doc_no": dn, "area": _pds_area(con, pid, dn), "title": fin[1].get("title", ""),
             "revs": _pr_labels(prv, lat, fin),
@@ -1934,7 +2036,7 @@ def _pr_labels(*xs) -> list[str]:
 def _pr_item(x: dict) -> dict:
     from app.valve import pdsrev as _p
     pick = lambda r: {k: r.get(k) for k, _ in _p.FIELDS} | {"tag": r.get("tag")} if r else None   # noqa: E731
-    return {k: x.get(k) for k in ("no", "final", "status", "tag", "old_tag", "section", "body", "note", "sim", "sim_cands", "sim_conf", "suspect", "latest_diff", "final_diff", "overall")} | {
+    return {k: x.get(k) for k in ("no", "final", "status", "tag", "old_tag", "section", "body", "note", "sim", "sim_cands", "sim_conf", "sim_note", "suspect", "latest_diff", "final_diff", "overall")} | {
         "prev": pick(x["prev"]), "latest": pick(x["latest"]), "fin": pick(x["fin"]), "hold": bool(x.get("hold"))}
 
 

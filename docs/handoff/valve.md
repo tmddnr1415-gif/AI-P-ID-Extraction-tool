@@ -1,6 +1,6 @@
 # 인수인계 — "VALVE Datasheet 검토" 세션 (상한 15KB · 목표 12KB 아래 · 덧붙이지 말고 고쳐 쓴다)
 
-## 지금 상태 (2026-12-09 · valve69)
+## 지금 상태 (2026-12-09 · valve70)
 
 - 브랜치 `ccr-efbe7e75-n915ze`. 무엇: P&ID 서버(8000) `/valve/` — 대시보드 **Datasheet** 메뉴의 Valve(Ball · Globe · Butterfly · PSV) ·
   Instrument 14종 · 현황판 · Instrument/IO List · 공통 자료.
@@ -69,6 +69,8 @@
     valve68: Rev. 비교 Status = 'New (유사 Tag: X)' · Status 셀 병합.  valve69: 유사 Tag 는 `pdsrev.reasonable_like`(같은 Body · Size ·
     Pipe Class · 기능 묶음 ESDV/SDV/XV | BDV | MOV) 일 때만(두 Excel 공통) · Ball/Butterfly 표시(Rev. 비교 '[Ball]' · Summary 수, PR Review
     'Body Type' 열 E) · **묶음 PDF 자동 나눔**(`pdsrev.split_bundle` · upload · peek `bundle`) · 'Sr.'/Rev 열 앞 머리줄(READER_V 7).
+    valve70: **유사 Tag 목록**(엔지니어 우선) `pds.simlist` · `GET/PUT /pds/simlist` · 검토 준비 ④ 카드 · `pdsrev.pick_sim`/`sim_mismatch`
+    (Size·Pipe Class·Body 다르면 안 씀 → 자동 + 비고 사유) · 유사 Tag 는 프로젝트 모든 PDS 에서 찾음(`_pds_ref`).
     남은 것: CV/PSV 표 안 읽음 · 52-09/53-09 Rev.B 자료 쪽 없음(구매요청서).
   ADVANCE COPY 글/주석, 파일 이름은 없을 때만 · 바닥글 없는 Advance 는 이름 Rev.) — `_proc_parsed` 가 모든 화면의 rev 를 덮음(`_IDENT` 캐시).
   `pair_check` (err: 같은 파일 · Rev. 거꾸로(swap) · 같은 Rev. · 중간 순서 / warn: 번호 다름 · 이름↔안 다름) → `/pds/check` · `/pds/ident` · PUT /pds/set 409.

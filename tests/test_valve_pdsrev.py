@@ -532,3 +532,48 @@ def test_valve69_reader_sr_dot_rev_column_bundle_split_reasonable_similar_and_bo
     sm = wb["Summary"]
     hd = [sm.cell(4, c).value for c in range(1, sm.max_column + 1)]
     assert sm.cell(5, hd.index("Ball 수 (Rev.0)") + 1).value == 1 and sm.cell(5, hd.index("Butterfly 수 (Rev.0)") + 1).value == 1
+
+
+def test_valve70_engineer_similar_tag_list_first_unless_size_or_material_differ(tmp_path, monkeypatch):
+    """valve70 (user 2026-12-09: '유사 tag 는 첨부(엔지니어 목록) 기준 우선 · 오류가 있으면 사이즈와 재질이 같은 유사 tag 를 부여')."""
+    import openpyxl
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.valve import pdsrev
+    new = {"tag": "77ESDV120", "tag_key": "77ESDV120", "valve_type": "BALL VALVE", "line_size": '2"', "valve_size": '2"', "piping_class": "XC0K8"}
+    exist = {"77XV011": {"tag": "77XV011", "tag_key": "77XV011", "valve_type": "Ball", "line_size": '2"', "valve_size": '2"', "piping_class": "XC0K8"}}
+    ref = {"88BDV004": {"tag": "88BDV004", "tag_key": "88BDV004", "valve_type": "BALL VALVE", "line_size": '2"', "valve_size": '2"', "piping_class": "XC0K8"},
+           "88MOV101": {"tag": "88MOV101", "tag_key": "88MOV101", "valve_type": "BALL VALVE", "line_size": '12"', "valve_size": '12"', "piping_class": "9C0K8"}}
+    assert pdsrev.pick_sim(new, {"sim": "88BDV004"}, exist, {}, ref) == ("88BDV004", "")       # the engineer's, even in another PDS
+    t, note = pdsrev.pick_sim(new, {"sim": "88MOV101"}, exist, {}, ref)                         # wrong size and class → the tool's own
+    assert t == "77XV011" and "88MOV101" in note and 'Size 12"≠2"' in note and "Pipe Class 9C0K8≠XC0K8" in note
+    assert pdsrev.pick_sim(new, None, {}, {}, ref)[0] == ""                                   # BDV is no shut-off valve → nothing made up
+    # through the API: the list is saved with its check, and the comparison · Excel use it
+    monkeypatch.setenv("PID_DATA_DIR", str(tmp_path / "data"))
+    from app.valve import api
+    app = FastAPI()
+    app.include_router(api.router)
+    c = TestClient(app)
+    pid = c.post("/api/valve/projects", json={"name": "sim list"}).json()["id"]
+    for name, data in (("o.pdf", _pds(OLD, "B")), ("n.pdf", _pds(NEW, "0", extra=True))):
+        j = c.post(f"/api/valve/projects/{pid}/upload", data={"kind": "process"}, files=[("files", (name, data, "application/pdf"))]).json()
+        for _ in range(400):
+            if c.get(f"/api/valve/jobs/{j['id']}").json()["status"] != "running":
+                break
+            time.sleep(0.05)
+    C = c.get(f"/api/valve/projects/{pid}/pds/compare", params={"doc_no": DN}).json()
+    nw = next(i for i in C["items"] if i["status"] == "New")
+    same = next(i for i in C["items"] if i["status"] in ("Changed", "No Change") and i["tag"] != nw["tag"])
+    R = c.put(f"/api/valve/projects/{pid}/pds/simlist", json={"items": [{"new": nw["tag"], "sim": same["tag"]}, {"new": "", "sim": "X"}]}).json()
+    assert R["items"][0]["sim"] == same["tag"] and R["skipped"] == [" (빈 칸) / X".strip()]
+    C = c.get(f"/api/valve/projects/{pid}/pds/compare", params={"doc_no": DN}).json()
+    it = next(i for i in C["items"] if i["tag"] == nw["tag"])
+    if R["items"][0]["ok"]:
+        assert it["sim"] == same["tag"] and not it["sim_note"]
+    else:
+        assert same["tag"] in it["sim_note"]
+    wb = openpyxl.load_workbook(io.BytesIO(c.get(f"/api/valve/projects/{pid}/pds_revcompare.xlsx", params={"doc_no": DN}).content))
+    ws = wb.worksheets[1]
+    r = next(r for r in range(5, ws.max_row + 1) if ws.cell(r, 3).value == nw["tag"])
+    assert (it["sim"] or "") in str(ws.cell(r, 2).value)
+    assert c.get(f"/api/valve/projects/{pid}/pds/simlist").json()["items"][0]["new"] == nw["tag"]

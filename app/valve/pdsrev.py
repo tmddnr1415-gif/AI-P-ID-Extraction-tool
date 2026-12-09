@@ -159,7 +159,7 @@ _STOP = {"TO", "FROM", "OF", "AND", "THE", "IN", "AT", "FOR", "ON", "WITH", "VIA
 RENAMED = "Tag 변경"         # valve49: a New tag the engineer tied to an earlier (Delete) tag — never guessed by the program
 
 
-def compare(old: dict, new: dict, links: dict | None = None) -> dict:
+def compare(old: dict, new: dict, links: dict | None = None, sims: dict | None = None, ref: dict | None = None) -> dict:
     """old · new = parsed PDS (process.read_process_data, the earlier and the newer Rev. of one document number).
     links = {new tag_key: {"old": earlier tag_key, "by", "at"}} — set by the engineer on the screen (valve49, user 2026-11-27:
     'New 에 이전 Tag(분석 결과 Delete)를 병기 → Tag 변경으로 관리 · Summary 에 반영').  A link counts only where the new tag
@@ -274,7 +274,7 @@ def compare(old: dict, new: dict, links: dict | None = None) -> dict:
     exist = {it["tag_key"]: it["new"] for it in items if it["status"] in ("Changed", "No Change", RENAMED) and it["new"]}
     for it in items:
         if it["status"] == "New":
-            it["sim"] = similar_tag(it["new"], exist)
+            it["sim"], it["sim_note"] = pick_sim(it["new"], (sims or {}).get(it["tag_key"]), exist, N, ref)
     order = {k: i for i, k in enumerate(N)}
     oorder = {k: i for i, k in enumerate(O)}
     rank = {"Delete": 2, "New": 0}
@@ -571,6 +571,46 @@ def reasonable_like(row: dict | None, cand: dict | None) -> bool:
     return not (pc and not _blank(pc) and pc.upper() != "HOLD" and _txt(cand.get("piping_class")) != pc)
 
 
+def sim_mismatch(row: dict | None, cand: dict | None) -> str:
+    """valve70: why the engineer's similar tag does not fit row — '' when it does.  Only what both PDS rows have written is
+    compared: Body (Ball / Butterfly) · Valve Size (else Line Size) · Pipe Class (the PDS's material)."""
+    if not cand:
+        return "PDS 에서 찾지 못함"
+    out = []
+    b0, b1 = body((row or {}).get("valve_type")), body(cand.get("valve_type"))
+    if b0 and b1 and b0 != b1:
+        out.append(f"Body {b1}≠{b0}")
+    s0, s1 = _vsize(row), _vsize(cand)
+    if s0 and s1 and s0 != s1:
+        out.append(f'Size {s1}"≠{s0}"'.replace('""', '"'))
+    p0, p1 = _txt((row or {}).get("piping_class")), _txt(cand.get("piping_class"))
+    if p0 and p1 and not _blank(p0) and not _blank(p1) and "HOLD" not in (p0.upper(), p1.upper()) and p0 != p1:
+        out.append(f"Pipe Class {p1}≠{p0}")
+    return " · ".join(out)
+
+
+def pick_sim(row: dict | None, user: dict | str | None, exist: dict, rows: dict | None = None, ref: dict | None = None) -> tuple[str, str]:
+    """valve70 (user 2026-12-09: '유사 tag 는 첨부(엔지니어 목록) 기준이 우선 · 첨부에 오류가 있으면 사이즈와 재질이 같은 유사 tag 를 부여'):
+    (similar tag, note).  The engineer's tag first — looked up in this PDS, else any PDS of the project (ref) — when its Size ·
+    Pipe Class · Body agree; otherwise the automatic pick: an existing tag of this PDS, else any tag of this PDS, else of the
+    project, that is reasonable_like (same body · size · Pipe Class · duty).  None → '' (nothing made up)."""
+    u = (user.get("sim") if isinstance(user, dict) else user) or ""
+    note = ""
+    if u:
+        k = tagkey(u)
+        cand = (rows or {}).get(k) or exist.get(k) or (ref or {}).get(k)
+        why = sim_mismatch(row, cand)
+        if not why:
+            return cand.get("tag") or u, ""
+        note = f"사용자 유사 Tag {u} 는 {why} → 같은 Size·재질의 Tag 로 대신함"
+    me = (row or {}).get("tag_key")
+    for pool in (exist, {k: r for k, r in (rows or {}).items() if k != me}, {k: r for k, r in (ref or {}).items() if k != me}):
+        t = similar_tag(row, pool) if pool else ""
+        if t:
+            return t, note
+    return "", (note.replace("→ 같은 Size·재질의 Tag 로 대신함", "→ 같은 Size·재질의 Tag 없음") if note else "")
+
+
 def similar_tag(row: dict | None, pool: dict) -> str:
     """valve68: the tag of pool (tag_key → row) most like row — same Line Size and same Pipe Class required (valve69: and
     reasonable_like — the same body type · valve size · duty), then function letters ·
@@ -747,7 +787,7 @@ def workbook(docs: list[dict], lang: str = "ko", marks: dict | None = None) -> b
             L = it.get("link") or {}
             who = "".join(f" · {x}" for x in (L.get("by"), (L.get("at") or "")[:10]) if x)
             return f"Tag renamed (set by user{who}): previous Rev. {it.get('old_tag', '')} → latest Rev. {it['tag']}"
-        return it["note"]
+        return " · ".join(x for x in (it["note"], it.get("sim_note")) if x)
     thin, med = Side(style="thin", color="999999"), Side(style="medium", color="000000")
     box = Border(left=thin, right=thin, top=thin, bottom=thin)
     first = Border(left=thin, right=thin, top=med, bottom=thin)
