@@ -532,6 +532,7 @@ def test_valve69_reader_sr_dot_rev_column_bundle_split_reasonable_similar_and_bo
     sm = wb["Summary"]
     hd = [sm.cell(4, c).value for c in range(1, sm.max_column + 1)]
     assert sm.cell(5, hd.index("Ball 수 (Rev.0)") + 1).value == 1 and sm.cell(5, hd.index("Butterfly 수 (Rev.0)") + 1).value == 1
+    assert sm.cell(5, hd.index("Ball 수 (이전 Rev.)") + 1).value == 1 and sm.cell(5, hd.index("Butterfly 수 (이전 Rev.)") + 1).value == 0
 
 
 def test_valve70_engineer_similar_tag_list_first_unless_size_or_material_differ(tmp_path, monkeypatch):

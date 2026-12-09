@@ -632,3 +632,4 @@
   PR Review(`prreview._sims`) 도 같은 규칙 · 검토 의견에 사유.  HOLD(값 없음) Tag 는 엔지니어 Tag 그대로.
 - 실물(사진 48쌍): 41쌍 맞음 · 4쌍 Size 다름(98BDV980003/207/307/407) → 자동(98BDV980107 등, 980003 은 같은 Size·재질 없음 → 빈칸+사유) ·
   98MOV201~203 은 올린 261208 파일에 없음(사진은 261129 Advance 의 HOLD).  시험 2137 통과.
+- (같은 회차 추가) Rev. 비교 Summary 끝 열: Ball · Butterfly 수 를 이전 Rev. 과 최신 Rev. 따로 (사용자: '이전 Rev. 에 valve type 별 수량, 최신 Rev. 에 valve type 별 수량').

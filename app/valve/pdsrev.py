@@ -653,7 +653,7 @@ LANGS = ("ko", "en")
 T = {
     "ko": {
         "prev": "이전", "new": "최신", "imp": "중요도", "spare": "이전 Tag", "overall": "중요도(종합)", "note": "비고 / 사유",
-        "suspect": '(변경 의심 "{t}")', "n_body": "{{b}} 수 ({n})", "susrow": '변경 의심', "sim": "유사 Tag", "no_prev": "(이전 Rev. 없음)", "no_new": "({r} 미확인)", "high_sheet": "High 변경 목록", "size_sheet": "Summary (Sizing 영향)",
+        "suspect": '(변경 의심 "{t}")', "n_body": "{b} 수 ({n})", "susrow": '변경 의심', "sim": "유사 Tag", "no_prev": "(이전 Rev. 없음)", "no_new": "({r} 미확인)", "high_sheet": "High 변경 목록", "size_sheet": "Summary (Sizing 영향)",
         "sheet_title": "{L}. {dn}{area} – {o} vs {n} Process Data 변경 비교",
         "sheet_note": "각 Tag: 1행 이전 Rev. / 2행 최신 {n}(변경값 붉은 글씨) / 3행 중요도(변경 항목별 High·Med·Min). "
                       "Status·Tag·종합 중요도는 1행에만 표기. 중요도 기준은 Summary 시트 참조.",
@@ -702,7 +702,7 @@ T = {
     },
     "en": {
         "prev": "Previous", "new": "Latest", "imp": "Importance", "spare": "Previous Tag", "overall": "Overall Importance", "note": "Remarks / Reason",
-        "suspect": '(suspected rename "{t}")', "susrow": 'Suspected', "sim": "Similar Tag", "n_body": "{{b}} ({n})", "no_prev": "(not in previous Rev.)", "no_new": "(not found in {r})", "high_sheet": "High Changes", "size_sheet": "Summary (Sizing Impact)",
+        "suspect": '(suspected rename "{t}")', "susrow": 'Suspected', "sim": "Similar Tag", "n_body": "{b} ({n})", "no_prev": "(not in previous Rev.)", "no_new": "(not found in {r})", "high_sheet": "High Changes", "size_sheet": "Summary (Sizing Impact)",
         "sheet_title": "{L}. {dn}{area} – {o} vs {n} Process Data Change Comparison",
         "sheet_note": "Each tag: row 1 previous Rev. / row 2 latest {n} (changed values in red) / row 3 importance (High·Med·Min per changed item). "
                       "Status, Tag and overall importance on row 1 only. Importance criteria: see the Summary sheet.",
@@ -925,16 +925,18 @@ def workbook(docs: list[dict], lang: str = "ko", marks: dict | None = None) -> b
     sm.cell(1, 1, L_["sum_title"]).font = Font(bold=True, size=14)
     files = " · ".join(f"{d['old_name']} → {d['new_name']}" for d in docs)
     sm.cell(2, 1, L_["sum_note"].format(files=files)).font = Font(size=9)
-    cols = [fmt(c) for c in L_["sum_cols"]] + [fmt(L_["n_body"]).format(b=b) for b in ("Ball", "Butterfly")]   # valve69
+    # valve69 · valve70 (user 2026-12-09: '이전 Rev. 에 valve type 별 수량, 최신 Rev. 에 valve type 별 수량'): Ball / Butterfly by Rev.
+    cols = [fmt(c) for c in L_["sum_cols"]] + [L_["n_body"].format(b=b, n=r) for r in (L_["prev"] + " Rev.", NR) for b in ("Ball", "Butterfly")]
     header(sm, 4, cols)
     for i, (L, d, sn) in enumerate(zip(letters, docs, names)):
         rr = 5 + i
         row = [L, d["doc_no"], d.get("area") or "", _rev(d["old_rev"]), d["result"]["counts"]["old_tags"], d["result"]["counts"]["new_tags"]]
         row += [f"={cnt(sn, 'Changed*', lv)}+{cnt(sn, REN, lv)}" for lv in ("High", "Med", "Min")]
         row += [f"={cnt(sn, s)}" for s in ("No Change", "New", "Delete", REN)]
-        row += [""] * (len(cols) - 2 - len(row))
+        row += [""] * (len(cols) - 4 - len(row))
+        was = [body((it["old"] or {}).get("valve_type")) for it in d["result"]["items"] if it["old"]]
         live = [body((it["new"] or {}).get("valve_type")) for it in d["result"]["items"] if it["new"]]
-        row += [live.count("Ball"), live.count("Butterfly")]                     # valve69: latest-Rev. tags by body type
+        row += [was.count("Ball"), was.count("Butterfly"), live.count("Ball"), live.count("Butterfly")]
         for j, v in enumerate(row, 1):
             c = sm.cell(rr, j, v)
             c.border, c.font = box, Font(size=10)
