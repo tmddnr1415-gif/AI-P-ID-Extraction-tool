@@ -372,3 +372,64 @@ def test_valve66_tone_follows_dashboard():
     for w in ("--navy: #1c1a5e", "--blue: #4f4ce0", "--bg: #f3f4fb", "border-radius: 18px", "prefers-reduced-motion"):
         assert w in tone, w
     assert "table.xgt td" not in tone and ".xc" not in tone          # cell colours of the sheets are not touched
+
+
+def test_valve67_rev_order_is_the_files_not_the_upload_order_and_old_new_list(tmp_path, monkeypatch):
+    """valve67 (user 2026-12-09): Rev.0 uploaded BEFORE Rev.B — the comparison · Excel still take Rev.B as 이전 and Rev.0 as 최신;
+    the project's Old / New tag list (entered before the review) makes those pairs 'Tag 변경' everywhere; a header whose
+    'Sr' sits a few points above 'Tag Number' is still read."""
+    monkeypatch.setenv("PID_DATA_DIR", str(tmp_path / "data"))
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.valve import api, process
+    app = FastAPI()
+    app.include_router(api.router)
+    c = TestClient(app)
+    pid = c.post("/api/valve/projects", json={"name": "REV ORDER T"}).json()["id"]
+
+    def up(name, data):
+        j = c.post(f"/api/valve/projects/{pid}/upload", data={"kind": "process"}, files=[("files", (name, data, "application/pdf"))]).json()
+        for _ in range(400):
+            if c.get(f"/api/valve/jobs/{j['id']}").json()["status"] == "done":
+                return j["ids"][0]
+            time.sleep(0.05)
+        raise AssertionError("job did not finish")
+    n = up("x_0_review.pdf", _pds(NEW, "0", extra=True))                 # the newer Rev. first …
+    o = up("x_B.pdf", _pds(OLD, "B"))                                    # … the earlier Rev. after it
+    assert o > n
+    d = c.get(f"/api/valve/projects/{pid}/pds/summary").json()["documents"][0]
+    assert [r["rev"] for r in d["revs"]] == ["0", "B"] and (d["compare"]["old_id"], d["compare"]["new_id"]) == (o, n)
+    C = c.get(f"/api/valve/projects/{pid}/pds/compare", params={"doc_no": DN}).json()
+    st = {i["tag"]: i["status"] for i in C["items"]}
+    assert st["77XV104"] == "New" and st["77XV004"] == "Delete"         # Rev.B → Rev.0, not the other way round
+    wb = openpyxl.load_workbook(io.BytesIO(c.get(f"/api/valve/projects/{pid}/pds_revcompare.xlsx").content))
+    assert "Rev.B vs Rev.0" in str(wb.worksheets[1].cell(1, 1).value)
+    # the 검토 세트 wins over any order (what the engineer matched)
+    assert c.put(f"/api/valve/projects/{pid}/pds/set", json={"pairs": [[n, 0, o]], "force": True}).status_code == 200
+    wb = openpyxl.load_workbook(io.BytesIO(c.get(f"/api/valve/projects/{pid}/pds_revcompare.xlsx").content))
+    assert "Rev.0 vs Rev.B" in str(wb.worksheets[1].cell(1, 1).value)
+    c.put(f"/api/valve/projects/{pid}/pds/set", json={"pairs": []})
+    # Old / New list
+    j = c.put(f"/api/valve/projects/{pid}/pds/renames", json={"items": [{"old": "77XV 004", "new": "77XV104"}, {"old": "77XV004", "new": "77XV-104"},
+                                                                       {"old": "77ZZ900", "new": "77ZZ901"}, {"old": "", "new": "77XV1"}]}).json()
+    rows = {r["new"]: r for r in j["items"]}
+    assert len(j["items"]) == 2 and rows["77XV104"]["docs"] == [DN] and rows["77ZZ901"]["docs"] == [] and not rows["77ZZ901"]["has_new"]
+    assert len(j["skipped"]) == 1
+    C = c.get(f"/api/valve/projects/{pid}/pds/compare", params={"doc_no": DN}).json()
+    t = next(i for i in C["items"] if i["tag"] == "77XV104")
+    assert t["status"] == "Tag 변경" and t["old_tag"] == "77XV004" and not any(i["tag"] == "77XV004" and i["status"] == "Delete" for i in C["items"])
+    R = c.get(f"/api/valve/projects/{pid}/pds/review").json()
+    assert any(i["tag"] == "77XV104" and i["final"] == "Changed (Tag 변경)" for i in R["documents"][0]["items"])
+    ws = openpyxl.load_workbook(io.BytesIO(c.get(f"/api/valve/projects/{pid}/pds_revcompare.xlsx").content)).worksheets[1]
+    assert any(ws.cell(r, 2).value == "Tag 변경" and ws.cell(r, 4).value == "77XV004" for r in range(5, ws.max_row + 1))
+    # ✕ on the row takes the pair off the list
+    c.put(f"/api/valve/projects/{pid}/pds/links", json={"doc_no": DN, "new_tag": "77XV104", "old_tag": ""})
+    assert [r["new"] for r in c.get(f"/api/valve/projects/{pid}/pds/renames").json()["items"]] == ["77ZZ901"]
+    # 'Sr' a few points above 'Tag Number'
+    f = tmp_path / "split.pdf"
+    f.write_bytes(_pds(OLD, "B", sr_dy=-3.2))
+    g = tmp_path / "same.pdf"
+    g.write_bytes(_pds(OLD, "B"))
+    assert process.read_process_data(str(f))["n_tags"] == process.read_process_data(str(g))["n_tags"] > 0
+    js = open("app/static/valve/pds.js", encoding="utf-8").read()
+    assert "pds/renames" in js and "data-rentext" in js and "renParse" in js

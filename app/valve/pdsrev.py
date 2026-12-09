@@ -169,12 +169,15 @@ def compare(old: dict, new: dict, links: dict | None = None) -> dict:
     N, fn = _rows(new)
     both = fo["columns"] & fn["columns"]
     items = []
-    linked = {nk: L for nk, L in (links or {}).items() if nk in N and nk not in O and L.get("old") in O and L["old"] not in N}
+    # valve67 (user 2026-12-09: Old / New 목록 — '98BDV104A → 98BDV105A' 와 '98BDV105A → 98BDV106' 처럼 번호가 물려 바뀜):
+    # a tie holds wherever the new tag is in the newer Rev. and the old tag in the earlier one — even when that number is
+    # also used on the other side (by another valve).  A tied tag is never compared with its own number.
+    linked = {nk: L for nk, L in (links or {}).items() if not nk.startswith("!") and nk in N and L.get("old") in O and L["old"] != nk}
     used_old = {L["old"] for L in linked.values()}
     # user 2026-11-26: no guessing which tag became which — the same tag number is compared, every other tag of the
     # earlier Rev. is Delete and every other tag of the newer Rev. is New
     for k in N:                                              # 1. the same tag in both Revs.
-        if k in O:
+        if k in O and k not in linked and k not in used_old:
             imp = _diff(O[k], N[k], both)
             items.append({"status": "Changed" if imp else "No Change", "tag": N[k]["tag"], "tag_key": k, "old": O[k], "new": N[k],
                           "imp": imp, "overall": _top(imp), "note": "", "section": N[k]["section"]})
@@ -187,11 +190,11 @@ def compare(old: dict, new: dict, links: dict | None = None) -> dict:
                           "overall": _top(imp), "section": N[k]["section"], "link": {"old": L["old"], "by": L.get("by", ""), "at": L.get("at", "")},
                           "note": f"Tag 변경 (사용자 지정{(' · ' + L['by']) if L.get('by') else ''}{(' · ' + L['at'][:10]) if L.get('at') else ''}): "
                                   f"이전 Rev. {o['tag']} → 최신 Rev. {N[k]['tag']}"})
-        elif k not in O:
+        elif k not in O or k in used_old:
             items.append({"status": "New", "tag": N[k]["tag"], "tag_key": k, "old": None, "new": N[k], "imp": {},
                           "overall": "New", "note": "", "section": N[k]["section"]})
     for k in O:                                              # 3. not in the new Rev. (and not tied to a new tag)
-        if k not in N and k not in used_old:
+        if (k not in N or k in linked) and k not in used_old:
             sec = O[k]["section"]
             note = (f"최신 Rev. 에 {sec} 섹션 미수록 – 삭제 또는 별도 문서 이관 여부 확인 필요" if sec not in fn["sections"] else "")
             items.append({"status": "Delete", "tag": O[k]["tag"], "tag_key": k, "old": O[k], "new": None, "imp": {},

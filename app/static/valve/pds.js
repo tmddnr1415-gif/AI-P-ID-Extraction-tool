@@ -650,6 +650,51 @@ const moveFile = (k, side) => { const f = fileOf(k); if (!f || f.side === side) 
   P.stg[f.side] = P.stg[f.side].filter(x => x !== f); f.side = side; f.fresh = true; P.stg[side].push(f);
   Object.values(P.mt).forEach(o => { if (o.prev === k) delete o.prev; if (o.mid === k) delete o.mid; }); delete P.mt[k];
   toast(`${f.name} → ${side === 'old' ? '이전' : '최신'} Rev. 쪽으로 옮김`); renderPin(); };
+/* valve67 (user 2026-12-09: 'PDF 를 넣으면 old / new 변경을 입력할 수 있는 GUI · 비교 시작 전에 적으면 출력에 반영'): the project's
+   Old → New tag list — pasted ('Old / New' a line) or typed; every comparison · Excel shows those pairs as Tag 변경 */
+P.ren = null;
+const renParse = text => String(text || '').split(/\r?\n/).map(l => l.replace(/^[\s\-•*·]+/, '').trim()).filter(Boolean).map(l => {
+  let ps = l.split(/\s*(?:\/|→|->|=>|\t|,|;)\s*/).filter(Boolean);
+  if (ps.length < 2) ps = l.split(/\s+/).filter(Boolean);
+  return ps.length >= 2 ? { old: ps[0].trim(), new: ps[1].trim() } : null;
+}).filter(x => x && !/^(old|이전)$/i.test(x.old) && !/^(new|최신)$/i.test(x.new));
+async function renSave(host, msg) {
+  try { const j = await api('PUT', `/projects/${S.pid}/pds/renames`, { items: P.ren.filter(r => r.old || r.new).map(r => ({ old: r.old, new: r.new })) });
+    P.ren = j.items; P.sumC = null;
+    toast((msg || `Tag 변경 ${j.items.length}쌍 저장 — 비교 · Excel 에 반영됩니다`) + (j.skipped?.length ? ` · 빼놓은 줄 ${j.skipped.length}: ${j.skipped.slice(0, 3).join(' , ')}` : ''), j.skipped?.length ? 1 : 0);
+  } catch (e) { toast(e.message, 1); }
+  drawRen(host);
+}
+function drawRen(host) {
+  if (!host) return;
+  const R = P.ren || [];
+  const st = r => r.docs?.length ? `<span class="pck pck-ok">✓ ${esc(r.docs.join(' · '))} 에 적용</span>`
+    : r.docs == null ? '<span class="soft">저장하면 확인</span>'
+    : !r.has_new && !r.has_old ? '<span class="soft">올린 PDS 에 아직 없음 (PDF 를 올리면 확인)</span>'
+    : !r.has_old ? '<span class="pck pck-warn">⚠ 이전 Tag 를 올린 PDS 에서 못 찾음</span>'
+    : !r.has_new ? '<span class="pck pck-warn">⚠ 최신 Tag 를 올린 PDS 에서 못 찾음</span>'
+    : '<span class="pck pck-warn">⚠ 같은 PDS 의 이전 · 최신 Rev. 에 나뉘어 있지 않음</span>';
+  const on = R.filter(r => r.docs?.length).length;
+  host.innerHTML = `<h3 style="margin:0 0 6px">③ Tag 변경 입력 (Old → New) <span class="soft" style="font-weight:400">— 선택 · 이전 Rev. 의 Tag 가 최신 Rev. 에서 번호가 바뀐 경우.
+      적어 두면 New · Delete 가 아니라 <b>Tag 변경</b> 으로 값끼리 비교하고 화면 · Excel 에 '이전 Tag' 로 표기합니다</span></h3>
+    <div class="prenin"><textarea data-rentext rows="3" placeholder="여러 줄 붙여넣기 — 한 줄에 한 쌍:  98BDV102 / 98BDV107   (구분: / → , 탭)"></textarea>
+      <div><button data-renadd class="pri">＋ 목록에 넣기</button><button data-renrow>＋ 빈 줄</button>${R.length ? '<button data-renclr class="pdel">모두 지우기</button>' : ''}
+        <div class="soft" style="margin-top:6px">${R.length ? `${R.length}쌍 · 적용 ${on}` : '아직 없음'}</div></div></div>
+    ${R.length ? `<div class="prenlist"><table class="t"><thead><tr><th>#</th><th>Old (이전 Rev. Tag)</th><th></th><th>New (최신 Rev. Tag)</th><th>확인</th><th></th></tr></thead><tbody>
+      ${R.map((r, i) => `<tr><td class="mono">${i + 1}</td><td><input data-reno="${i}" value="${esc(r.old || '')}" placeholder="이전 Tag"></td><td class="parrow">→</td>
+        <td><input data-renn="${i}" value="${esc(r.new || '')}" placeholder="최신 Tag"></td><td>${st(r)}</td><td><button data-renx="${i}" class="pdel" title="이 줄 지우기">✕</button></td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  $('[data-renadd]', host).onclick = () => { const xs = renParse($('[data-rentext]', host).value);
+    if (!xs.length) { toast("한 줄에 'Old / New' 한 쌍씩 적어 주세요", 1); return; }
+    const key = t => String(t).toUpperCase().replace(/[^0-9A-Z]/g, ''), have = new Set((P.ren || []).map(r => key(r.new) + '|' + key(r.old)));
+    xs.forEach(x => { const k = key(x.new) + '|' + key(x.old); if (!have.has(k)) { have.add(k); (P.ren ||= []).push(x); } });
+    renSave(host); };
+  $('[data-renrow]', host).onclick = () => { (P.ren ||= []).push({ old: '', new: '' }); drawRen(host); $(`[data-reno="${P.ren.length - 1}"]`, host)?.focus(); };
+  if ($('[data-renclr]', host)) $('[data-renclr]', host).onclick = () => { if (confirm(`Tag 변경 목록 ${R.length}쌍을 모두 지울까요?`)) { P.ren = []; renSave(host, 'Tag 변경 목록을 비웠습니다'); } };
+  $$('[data-reno], [data-renn]', host).forEach(i => i.onchange = () => { const k = i.dataset.reno != null ? 'old' : 'new', r = P.ren[+(i.dataset.reno ?? i.dataset.renn)];
+    r[k] = i.value.trim(); if (r.old && r.new) renSave(host); });
+  $$('[data-renx]', host).forEach(b => b.onclick = () => { P.ren.splice(+b.dataset.renx, 1); renSave(host, 'Tag 변경 한 쌍을 지웠습니다'); });
+}
+
 async function renderPin() {
   const el = $('#v-pin');
   const { rows, lone } = plan(), act = rows.filter(r => !r.off);
@@ -696,6 +741,7 @@ async function renderPin() {
           <td class="pchk">${chk(r)}</td></tr>`).join('')}</tbody></table>`
         : '<div class="soft">최신 Rev. PDF 를 넣으면 여기에 짝이 나옵니다.</div>'}
       ${lone.length ? `<div class="soft" style="margin-top:6px">짝 없는 이전 파일: ${lone.map(f => `<span class="plone" draggable="true" data-fk="${f.k}">${esc(flab(f))}</span>`).join(' ')}</div>` : ''}</div>
+    <div class="card pren" data-ren></div>
     <div class="pstart"><button class="pbig pri pgo" data-go ${ok.length && !bad && !need ? '' : 'disabled'}>▶ 검토 시작 (${ok.length}쌍)</button>
       <span class="soft" data-gost>${bad ? `<b class="pf-err">✕ ${bad}쌍 — 파일 안의 TITLE NO. · REV. 가 짝과 맞지 않습니다 (빨간 줄)</b> ` : ''}${need ? `<b class="pwarn">⚠ ${need}쌍 확인 필요</b> ` : ''}${ok.length && !bad && !need ? '새 파일을 올리고 읽은 뒤 최종 검토 화면으로 갑니다' : ''}</span></div>`;
   P.stg.old.concat(P.stg.new).forEach(f => { f.fresh = false; });
@@ -743,6 +789,8 @@ async function renderPin() {
     P.stg.old = P.stg.old.filter(x => x !== a); P.stg.new = P.stg.new.filter(x => x !== f);
     a.side = 'new'; f.side = 'old'; a.fresh = f.fresh = true; P.stg.new.push(a); P.stg.old.push(f);
     delete P.mt[f.k]; delete P.mt[a.k]; toast(`${a.label} ↔ ${f.label} 바꿈 — 파일 안 REV. 순서대로`); renderPin(); });
+  if (P.ren == null) P.ren = await api('GET', `/projects/${S.pid}/pds/renames`).then(j => j.items, () => []);
+  drawRen($('[data-ren]', el));
   $('[data-goprv]', el)?.addEventListener('click', () => { P.useSet = 1; LS.set('pds.useset', 1); V.go('prv'); });
   $('[data-unset]', el)?.addEventListener('click', async () => { await api('PUT', `/projects/${S.pid}/pds/set`, { pairs: [] }); toast('검토 세트를 지웠습니다 — 최종 검토는 PDS 전체'); renderPin(); });
   $('[data-go]', el).onclick = () => startReview(ok, $('[data-gost]', el), $('[data-go]', el));
@@ -781,6 +829,6 @@ async function startReview(rows, st, btn) {
 
 const RUN = { pin: renderPin, pdash: renderDash, prv: renderReview, psum: renderSum, ptags: renderTags, pcmp: renderCmp };
 window.PDS = { changed() { if (S.view === 'prv') renderReview(true); else if (S.view === 'pin') renderPin(); },
-  render(v) { P.sum = null; P.tags = null; P.ckey = null;          // each menu visit reads afresh (a PDS just uploaded shows at once)
+  render(v) { P.sum = null; P.tags = null; P.ckey = null; P.ren = null;          // each menu visit reads afresh (a PDS just uploaded shows at once)
   (RUN[v] || renderDash)().catch(e => { console.error(e); toast(e.message, 1); }); } };
 })();
