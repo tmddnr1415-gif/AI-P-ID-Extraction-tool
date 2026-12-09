@@ -62,7 +62,9 @@ def test_three_rev_review_statuses_numbering_and_hold(tmp_path):
     nos = [x["no"] for x in R["items"]]
     assert nos[:7] == [1, 2, 3, 4, None, None, 7] and nos[-1] == len(nos)                         # 이전 order, then New / HOLD
     assert R["counts"]["New (HOLD)"] == 1 and R["counts"]["prev_tags"] == 7
-    assert h["sim_cands"][0] == "77MOV001" and h["sim_conf"] is None and by["77XV200"]["sim"] == by["77XV200"]["sim_cands"][0]
+    assert h["sim_cands"][0] == "77MOV001" and h["sim_conf"] is None
+    # valve69: 77XV200 is the only 3" valve — no reasonable similar tag (size differs), so none is shown; the nearest stay as choices
+    assert by["77XV200"]["sim"] == "" and by["77XV200"]["sim_cands"]
     assert prreview.rating_of("XC0K8") == "1500#" and prreview.rating_of("1C0K8") == "150#" and prreview.rating_of("YC0KL-N") == ""
 
 
@@ -95,19 +97,20 @@ def test_compare_workbook_is_the_v9_layout(tmp_path):
     wb = openpyxl.load_workbook(io.BytesIO(prreview.compare_workbook(_docs(tmp_path))))
     assert wb.sheetnames[0] == "Summary" and len(wb.sheetnames) == 2
     ws = wb.worksheets[1]
-    head = [ws.cell(4, c).value for c in range(1, 10)]
-    assert head == ["No.", "최종 Status", "Status", "Tag", "이전 Tag", "검토 의견", "Source Doc", "Rev.", "Row"]
-    assert ws.freeze_panes == "J5"
+    head = [ws.cell(4, c).value for c in range(1, 11)]
+    assert head == ["No.", "최종 Status", "Status", "Tag", "Body Type", "이전 Tag", "검토 의견", "Source Doc", "Rev.", "Row"]
+    assert ws.freeze_panes == "K5"
+    assert ws.cell(5, 5).value == "Ball" and ws.cell(5, 5).font.b and (5, 7) in {(m.min_row, m.max_row) for m in ws.merged_cells.ranges if m.min_col == 5}
     merged = {(m.min_row, m.max_row) for m in ws.merged_cells.ranges if m.min_col == 1 == m.max_col}
     assert (5, 7) in merged                                                 # item 1: 이전 · 최신 · 최종 under one No.
-    rows = {(ws.cell(r, 9).value, str(ws.cell(r, 4).value)): r for r in range(5, ws.max_row + 1)}
+    rows = {(ws.cell(r, 10).value, str(ws.cell(r, 4).value)): r for r in range(5, ws.max_row + 1)}
     r = rows[("최종", "77XV001")]
     vs = next(c for c in range(10, ws.max_column) if ws.cell(4, c).value == "Valve Size")
     assert ws.cell(r, vs).value == '4"' and ws.cell(r, vs).font.color.rgb.endswith("FF0000") and ws.cell(r, vs).font.b
     assert ws.cell(r, 3).fill.fgColor.rgb.endswith("DDEBF7") and ws.cell(5, 1).border.top.style == "medium"
     old = rows[("이전", "77XV004")]
     assert ws.cell(old, 4).font.strike and ws.cell(old, 1).value == 4                           # Tag 변경: struck, No. kept
-    assert any(ws.cell(rr, 9).value == "사유" and "77XV004" in str(ws.cell(rr, 6).value) for rr in range(old, old + 5))
+    assert any(ws.cell(rr, 10).value == "사유" and "77XV004" in str(ws.cell(rr, 7).value) for rr in range(old, old + 5))
     hold = rows[("최종", "77MOV002")]
     assert ws.cell(hold, vs).value == "HOLD" and ws.cell(hold, 3).fill.fgColor.rgb.endswith("FCE4D6")
     sm = wb["Summary"]
@@ -260,7 +263,7 @@ def test_cell_colours_are_kept_and_go_to_excel(tmp_path, monkeypatch):
     assert c.get(f"/api/valve/projects/{pid}/pds/marks", params={"scope": "../x"}).status_code == 400
     ws = openpyxl.load_workbook(io.BytesIO(c.get(f"/api/valve/projects/{pid}/pds_review.xlsx").content)).worksheets[1]
     vs = next(cc for cc in range(1, ws.max_column + 1) if ws.cell(4, cc).value == "Valve Size")
-    row = next(rr for rr in range(5, ws.max_row + 1) if ws.cell(rr, 9).value == "최종" and ws.cell(rr, 4).value == "77XV001")
+    row = next(rr for rr in range(5, ws.max_row + 1) if ws.cell(rr, 10).value == "최종" and ws.cell(rr, 4).value == "77XV001")
     x = ws.cell(row, vs)
     assert x.fill.fgColor.rgb.endswith("FFFF00") and x.font.color.rgb.endswith("C00000") and x.font.b
     assert not ws.cell(row - 1, vs).fill.fgColor.rgb.endswith("FFFF00")

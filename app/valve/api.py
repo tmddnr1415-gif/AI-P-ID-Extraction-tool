@@ -843,7 +843,7 @@ def _rules_fingerprint() -> str:
 
 
 _RULES_FP = _rules_fingerprint()
-VERSION = "valve68"                       # shown in Settings › 정보 and the footer; bump with every package
+VERSION = "valve69"                       # shown in Settings › 정보 and the footer; bump with every package
 
 
 @router.get("/api/valve/version")
@@ -915,9 +915,22 @@ async def upload(pid: int, request: Request, kind: str = Form(...), files: list[
     if kind in REF_KINDS:                    # valve40: one shared copy per project family (the 공통 자료 menu)
         pid = ref_pid(con, pid)
     items, skipped = [], []
+    todo = []
     for f in files:
         data = await f.read()
         name = Path(f.filename or "file").name
+        parts = []
+        if kind == "process" and name.lower().endswith(".pdf"):
+            try:                                         # valve69: a bundle of PDS (Brownfield_Total · a requisition) → one upload per PDS
+                with extract.PDF_LOCK:
+                    parts = pdsrev.split_bundle(data)
+            except Exception:                            # noqa: BLE001 — not a readable bundle: kept whole, checked below
+                parts = []
+        if parts:
+            todo += [(f"{Path(name).stem} [{dn}].pdf", b) for dn, b in parts]
+        else:
+            todo.append((name, data))
+    for name, data in todo:
         ext = Path(name).suffix.lower()
         ok = {"datasheet": (".pdf",), "valvelist": (".xlsx", ".xlsm", ".xls"), "process": (".pdf", ".xlsx", ".xls"),
               "pms": (".pdf",), "instrument": (".pdf",), "linelist": (".xlsx", ".xlsm"), "instlist": (".pdf",), "vspec": (".pdf",)}[kind]
@@ -1893,6 +1906,9 @@ async def pds_peek(pid: int, files: list[UploadFile] = File(...)):
                 else:
                     texts, notes = _first_pages(d)
                     x.update(pdsrev.ident(texts, name, notes), pages=d.page_count, title=pdsrev.title_of(texts), key=sha)
+                    bp = pdsrev.bundle_parts([d[i].get_text() for i in range(d.page_count)])
+                    if bp:                                   # valve69: several PDS in one PDF — the screen uploads it now, split per PDS
+                        x["bundle"] = [{"doc_no": dn, "pages": [a + 1, b + 1]} for dn, a, b in bp]
         except Exception:                                 # noqa: BLE001
             x["error"] = "PDF 를 열 수 없습니다"
         out.append(x)
