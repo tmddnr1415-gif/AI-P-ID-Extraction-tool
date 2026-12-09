@@ -96,17 +96,28 @@ def similar_list(target: dict, pool: dict, prev_keys: set, exclude: set, n: int 
     return [t for _, t in sorted(ranked)[:n]]
 
 
-def _sims(target: dict, pool: dict, prev_keys: set, exclude: set, conf: dict | None) -> tuple[str, dict | None, list[str]]:
+def _sims(target: dict, pool: dict, prev_keys: set, exclude: set, conf: dict | None, ref: dict | None = None) -> tuple[str, dict | None, list[str], str]:
     """valve69: (similar tag, confirmation, candidates).  The automatic pick is only a reasonable one (pdsrev.reasonable_like —
     same body type · size · Pipe Class · duty) — none such → '' (nothing made up).  The candidates list keeps the reasonable
     ones first, then the nearest others, for the engineer to choose from on the screen."""
     allc = similar_list(target, pool, prev_keys, exclude, 12)
     ok = [t for t in allc if pdsrev.reasonable_like(target, pool.get(pdsrev.tagkey(t)))]
-    sim, c = _pick_sim(ok, conf, pool)
-    cands = ok + [t for t in allc if t not in ok]
-    if sim and sim not in cands:
-        cands.insert(0, sim)
-    return sim, c, cands[:8]
+    note = ""
+    if conf and conf.get("sim"):                     # valve70: the engineer's tag — this PDS or any PDS of the project — if it fits
+        k = pdsrev.tagkey(conf["sim"])
+        cand = pool.get(k) or (ref or {}).get(k)
+        why = pdsrev.sim_mismatch(target, cand)
+        if not why:
+            sim = cand.get("tag") or conf["sim"]
+            return sim, {"by": conf.get("by", ""), "at": conf.get("at", "")}, list(dict.fromkeys([sim] + ok + allc))[:8], ""
+        note = f"사용자 유사 Tag {conf['sim']} 는 {why}"
+    sim = ok[0] if ok else ""
+    if not sim and ref:                              # valve70: none in this PDS → the same size · material in another PDS
+        sim = pdsrev.similar_tag(target, {k: r for k, r in ref.items() if k not in exclude and k not in pool})
+    if note:
+        note += " → 자동 " + (sim if sim else "(같은 Size·재질 Tag 없음)")
+    cands = list(dict.fromkeys(([sim] if sim else []) + ok + allc))
+    return sim, None, cands[:8], note
 
 
 def _pick_sim(cands: list[str], conf: dict | None, pool: dict) -> tuple[str, dict | None]:
@@ -122,18 +133,19 @@ def _pick_sim(cands: list[str], conf: dict | None, pool: dict) -> tuple[str, dic
 def sim_text(x: dict) -> str:
     """'유사 Tag: X (참고)' · '유사 Tag: X (사용자 확정 · by date)' — the Excel 검토 의견 of a New / HOLD tag."""
     if not x.get("sim"):
-        return ""
+        return x.get("sim_note") or ""
     c = x.get("sim_conf")
     who = " ".join(v for v in ((c or {}).get("by") or "", ((c or {}).get("at") or "")[:10]) if v)
-    return f"유사 Tag: {x['sim']} " + (f"(사용자 확정{' · ' + who if who else ''})" if c else "(참고)")
+    return (f"유사 Tag: {x['sim']} " + (f"(사용자 확정{' · ' + who if who else ''})" if c else "(참고)")
+            + (f" — {x['sim_note']}" if x.get("sim_note") else ""))
 
 
-def review(prev: dict, latest: dict | None, final: dict, links: dict | None = None, sims: dict | None = None) -> dict:
+def review(prev: dict, latest: dict | None, final: dict, links: dict | None = None, sims: dict | None = None, ref: dict | None = None) -> dict:
     """prev · latest · final = parsed PDS of one document number (latest may be None: two Revs. only).
     → {"items": [...], "counts": {...}} — one item per tag, the rows 이전 · 최신 · 최종 with the columns that differ from 이전.
     sims = the engineer's confirmed similar tag of a New / HOLD tag ({tag_key: {sim, by, at}} — valve61) — it replaces the automatic pick."""
     R = pdsrev.compare(prev, final, links)
-    sims = sims or {}
+    sims = sims or {}                                            # valve70: ref = {tag_key: row} of every PDS of the project
     O, fo = pdsrev._rows(prev)
     L, fl = pdsrev._rows(latest) if latest else ({}, {"columns": set()})
     F, ff = pdsrev._rows(final)
@@ -163,7 +175,7 @@ def review(prev: dict, latest: dict | None, final: dict, links: dict | None = No
             continue
         o = O.get(k)
         target = dict(o) if o else {"tag": t, "section": "MOV" if function_of(t) == "MOV" else "On-Off"}
-        sim, conf, cands = _sims(target, F, set(O), {k}, sims.get(k))
+        sim, conf, cands, sim_note = _sims(target, F, set(O), {k}, sims.get(k), ref)
         hold = {fk: HOLD for fk, _ in FIELDS if fk in ("valve_size", "line_size", "piping_class")}
         hold.update(tag=t, tag_key=k, section=target["section"], valve_type=(F.get(pdsrev.tagkey(sim)) or {}).get("valve_type") if sim else None)
         prev_item = next((i for i in items if i["status"] == "Delete" and pdsrev.tagkey(i["tag"]) == k), None)
@@ -172,12 +184,12 @@ def review(prev: dict, latest: dict | None, final: dict, links: dict | None = No
         items.append({"final": F_HOLD, "status": "New", "tag": t, "old_tag": o["tag"] if o else "", "section": target["section"],
                       "prev": o, "latest": L.get(k), "fin": hold, "latest_diff": [], "final_diff": [], "overall": "New",
                       "note": f"최종 Rev. 에 '{t} is missing' 표기 — 값은 공정팀 확인 전까지 HOLD" + (f" · 유사 Tag {sim} " + ("(사용자 확정)" if conf else "(참고)") if sim else ""),
-                      "suspect": [], "sim": sim, "sim_cands": cands, "sim_conf": conf, "hold": True})
+                      "suspect": [], "sim": sim, "sim_cands": cands, "sim_conf": conf, "sim_note": sim_note, "hold": True})
         have.add(k)
     for x in items:                                                   # New: the most similar tag for the reviewer's reference
         if x["final"] == F_NEW and x["fin"]:
             k = pdsrev.tagkey(x["tag"])
-            x["sim"], x["sim_conf"], x["sim_cands"] = _sims(x["fin"], F, set(O), {k}, sims.get(k))
+            x["sim"], x["sim_conf"], x["sim_cands"], x["sim_note"] = _sims(x["fin"], F, set(O), {k}, sims.get(k), ref)
     # numbering (v9): the 이전 Rev.'s items 1..N in its order — a true Delete keeps its place but shows no No. —
     # then the New / HOLD items N+1…
     oorder = {k: i for i, k in enumerate(O)}

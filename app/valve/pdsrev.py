@@ -159,7 +159,7 @@ _STOP = {"TO", "FROM", "OF", "AND", "THE", "IN", "AT", "FOR", "ON", "WITH", "VIA
 RENAMED = "Tag 변경"         # valve49: a New tag the engineer tied to an earlier (Delete) tag — never guessed by the program
 
 
-def compare(old: dict, new: dict, links: dict | None = None) -> dict:
+def compare(old: dict, new: dict, links: dict | None = None, sims: dict | None = None, ref: dict | None = None) -> dict:
     """old · new = parsed PDS (process.read_process_data, the earlier and the newer Rev. of one document number).
     links = {new tag_key: {"old": earlier tag_key, "by", "at"}} — set by the engineer on the screen (valve49, user 2026-11-27:
     'New 에 이전 Tag(분석 결과 Delete)를 병기 → Tag 변경으로 관리 · Summary 에 반영').  A link counts only where the new tag
@@ -274,7 +274,7 @@ def compare(old: dict, new: dict, links: dict | None = None) -> dict:
     exist = {it["tag_key"]: it["new"] for it in items if it["status"] in ("Changed", "No Change", RENAMED) and it["new"]}
     for it in items:
         if it["status"] == "New":
-            it["sim"] = similar_tag(it["new"], exist)
+            it["sim"], it["sim_note"] = pick_sim(it["new"], (sims or {}).get(it["tag_key"]), exist, N, ref)
     order = {k: i for i, k in enumerate(N)}
     oorder = {k: i for i, k in enumerate(O)}
     rank = {"Delete": 2, "New": 0}
@@ -571,6 +571,46 @@ def reasonable_like(row: dict | None, cand: dict | None) -> bool:
     return not (pc and not _blank(pc) and pc.upper() != "HOLD" and _txt(cand.get("piping_class")) != pc)
 
 
+def sim_mismatch(row: dict | None, cand: dict | None) -> str:
+    """valve70: why the engineer's similar tag does not fit row — '' when it does.  Only what both PDS rows have written is
+    compared: Body (Ball / Butterfly) · Valve Size (else Line Size) · Pipe Class (the PDS's material)."""
+    if not cand:
+        return "PDS 에서 찾지 못함"
+    out = []
+    b0, b1 = body((row or {}).get("valve_type")), body(cand.get("valve_type"))
+    if b0 and b1 and b0 != b1:
+        out.append(f"Body {b1}≠{b0}")
+    s0, s1 = _vsize(row), _vsize(cand)
+    if s0 and s1 and s0 != s1:
+        out.append(f'Size {s1}"≠{s0}"'.replace('""', '"'))
+    p0, p1 = _txt((row or {}).get("piping_class")), _txt(cand.get("piping_class"))
+    if p0 and p1 and not _blank(p0) and not _blank(p1) and "HOLD" not in (p0.upper(), p1.upper()) and p0 != p1:
+        out.append(f"Pipe Class {p1}≠{p0}")
+    return " · ".join(out)
+
+
+def pick_sim(row: dict | None, user: dict | str | None, exist: dict, rows: dict | None = None, ref: dict | None = None) -> tuple[str, str]:
+    """valve70 (user 2026-12-09: '유사 tag 는 첨부(엔지니어 목록) 기준이 우선 · 첨부에 오류가 있으면 사이즈와 재질이 같은 유사 tag 를 부여'):
+    (similar tag, note).  The engineer's tag first — looked up in this PDS, else any PDS of the project (ref) — when its Size ·
+    Pipe Class · Body agree; otherwise the automatic pick: an existing tag of this PDS, else any tag of this PDS, else of the
+    project, that is reasonable_like (same body · size · Pipe Class · duty).  None → '' (nothing made up)."""
+    u = (user.get("sim") if isinstance(user, dict) else user) or ""
+    note = ""
+    if u:
+        k = tagkey(u)
+        cand = (rows or {}).get(k) or exist.get(k) or (ref or {}).get(k)
+        why = sim_mismatch(row, cand)
+        if not why:
+            return cand.get("tag") or u, ""
+        note = f"사용자 유사 Tag {u} 는 {why} → 같은 Size·재질의 Tag 로 대신함"
+    me = (row or {}).get("tag_key")
+    for pool in (exist, {k: r for k, r in (rows or {}).items() if k != me}, {k: r for k, r in (ref or {}).items() if k != me}):
+        t = similar_tag(row, pool) if pool else ""
+        if t:
+            return t, note
+    return "", (note.replace("→ 같은 Size·재질의 Tag 로 대신함", "→ 같은 Size·재질의 Tag 없음") if note else "")
+
+
 def similar_tag(row: dict | None, pool: dict) -> str:
     """valve68: the tag of pool (tag_key → row) most like row — same Line Size and same Pipe Class required (valve69: and
     reasonable_like — the same body type · valve size · duty), then function letters ·
@@ -613,7 +653,7 @@ LANGS = ("ko", "en")
 T = {
     "ko": {
         "prev": "이전", "new": "최신", "imp": "중요도", "spare": "이전 Tag", "overall": "중요도(종합)", "note": "비고 / 사유",
-        "suspect": '(변경 의심 "{t}")', "n_body": "{{b}} 수 ({n})", "susrow": '변경 의심', "sim": "유사 Tag", "no_prev": "(이전 Rev. 없음)", "no_new": "({r} 미확인)", "high_sheet": "High 변경 목록", "size_sheet": "Summary (Sizing 영향)",
+        "suspect": '(변경 의심 "{t}")', "n_body": "{b} 수 ({n})", "susrow": '변경 의심', "sim": "유사 Tag", "no_prev": "(이전 Rev. 없음)", "no_new": "({r} 미확인)", "high_sheet": "High 변경 목록", "size_sheet": "Summary (Sizing 영향)",
         "sheet_title": "{L}. {dn}{area} – {o} vs {n} Process Data 변경 비교",
         "sheet_note": "각 Tag: 1행 이전 Rev. / 2행 최신 {n}(변경값 붉은 글씨) / 3행 중요도(변경 항목별 High·Med·Min). "
                       "Status·Tag·종합 중요도는 1행에만 표기. 중요도 기준은 Summary 시트 참조.",
@@ -662,7 +702,7 @@ T = {
     },
     "en": {
         "prev": "Previous", "new": "Latest", "imp": "Importance", "spare": "Previous Tag", "overall": "Overall Importance", "note": "Remarks / Reason",
-        "suspect": '(suspected rename "{t}")', "susrow": 'Suspected', "sim": "Similar Tag", "n_body": "{{b}} ({n})", "no_prev": "(not in previous Rev.)", "no_new": "(not found in {r})", "high_sheet": "High Changes", "size_sheet": "Summary (Sizing Impact)",
+        "suspect": '(suspected rename "{t}")', "susrow": 'Suspected', "sim": "Similar Tag", "n_body": "{b} ({n})", "no_prev": "(not in previous Rev.)", "no_new": "(not found in {r})", "high_sheet": "High Changes", "size_sheet": "Summary (Sizing Impact)",
         "sheet_title": "{L}. {dn}{area} – {o} vs {n} Process Data Change Comparison",
         "sheet_note": "Each tag: row 1 previous Rev. / row 2 latest {n} (changed values in red) / row 3 importance (High·Med·Min per changed item). "
                       "Status, Tag and overall importance on row 1 only. Importance criteria: see the Summary sheet.",
@@ -747,7 +787,7 @@ def workbook(docs: list[dict], lang: str = "ko", marks: dict | None = None) -> b
             L = it.get("link") or {}
             who = "".join(f" · {x}" for x in (L.get("by"), (L.get("at") or "")[:10]) if x)
             return f"Tag renamed (set by user{who}): previous Rev. {it.get('old_tag', '')} → latest Rev. {it['tag']}"
-        return it["note"]
+        return " · ".join(x for x in (it["note"], it.get("sim_note")) if x)
     thin, med = Side(style="thin", color="999999"), Side(style="medium", color="000000")
     box = Border(left=thin, right=thin, top=thin, bottom=thin)
     first = Border(left=thin, right=thin, top=med, bottom=thin)
@@ -885,16 +925,18 @@ def workbook(docs: list[dict], lang: str = "ko", marks: dict | None = None) -> b
     sm.cell(1, 1, L_["sum_title"]).font = Font(bold=True, size=14)
     files = " · ".join(f"{d['old_name']} → {d['new_name']}" for d in docs)
     sm.cell(2, 1, L_["sum_note"].format(files=files)).font = Font(size=9)
-    cols = [fmt(c) for c in L_["sum_cols"]] + [fmt(L_["n_body"]).format(b=b) for b in ("Ball", "Butterfly")]   # valve69
+    # valve69 · valve70 (user 2026-12-09: '이전 Rev. 에 valve type 별 수량, 최신 Rev. 에 valve type 별 수량'): Ball / Butterfly by Rev.
+    cols = [fmt(c) for c in L_["sum_cols"]] + [L_["n_body"].format(b=b, n=r) for r in (L_["prev"] + " Rev.", NR) for b in ("Ball", "Butterfly")]
     header(sm, 4, cols)
     for i, (L, d, sn) in enumerate(zip(letters, docs, names)):
         rr = 5 + i
         row = [L, d["doc_no"], d.get("area") or "", _rev(d["old_rev"]), d["result"]["counts"]["old_tags"], d["result"]["counts"]["new_tags"]]
         row += [f"={cnt(sn, 'Changed*', lv)}+{cnt(sn, REN, lv)}" for lv in ("High", "Med", "Min")]
         row += [f"={cnt(sn, s)}" for s in ("No Change", "New", "Delete", REN)]
-        row += [""] * (len(cols) - 2 - len(row))
+        row += [""] * (len(cols) - 4 - len(row))
+        was = [body((it["old"] or {}).get("valve_type")) for it in d["result"]["items"] if it["old"]]
         live = [body((it["new"] or {}).get("valve_type")) for it in d["result"]["items"] if it["new"]]
-        row += [live.count("Ball"), live.count("Butterfly")]                     # valve69: latest-Rev. tags by body type
+        row += [was.count("Ball"), was.count("Butterfly"), live.count("Ball"), live.count("Butterfly")]
         for j, v in enumerate(row, 1):
             c = sm.cell(rr, j, v)
             c.border, c.font = box, Font(size=10)

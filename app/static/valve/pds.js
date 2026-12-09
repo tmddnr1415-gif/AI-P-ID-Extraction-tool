@@ -709,6 +709,44 @@ function drawRen(host) {
   $$('[data-renx]', host).forEach(b => b.onclick = () => { P.ren.splice(+b.dataset.renx, 1); renSave(host, 'Tag 변경 한 쌍을 지웠습니다'); });
 }
 
+/* valve70 (user 2026-12-09: '유사 tag 는 첨부(엔지니어 목록) 기준이 우선 · 오류면 사이즈 · 재질이 같은 유사 tag 를 부여'): the project's
+   New → 유사 Tag list.  A pair whose Size · Pipe Class · Body differ is kept but not used — the tool shows why and gives its own */
+P.sl = null;
+async function simSave(host, msg) {
+  try { const j = await api('PUT', `/projects/${S.pid}/pds/simlist`, { items: P.sl.filter(r => r.new || r.sim).map(r => ({ new: r.new, sim: r.sim })) });
+    P.sl = j.items; P.sumC = null;
+    const bad = j.items.filter(r => r.why).length;
+    toast((msg || `유사 Tag ${j.items.length}쌍 저장${bad ? ` · 맞지 않는 ${bad}쌍은 같은 Size·재질 Tag 로 대신` : ''} — 비교 · Excel 에 반영됩니다`) + (j.skipped?.length ? ` · 빼놓은 줄 ${j.skipped.length}: ${j.skipped.slice(0, 3).join(' , ')}` : ''), j.skipped?.length ? 1 : 0);
+  } catch (e) { toast(e.message, 1); }
+  drawSim(host);
+}
+function drawSim(host) {
+  if (!host) return;
+  const R = P.sl || [];
+  const st = r => r.why == null ? '<span class="soft">저장하면 확인</span>'
+    : r.ok ? `<span class="pck pck-ok">✓ Size · 재질 맞음${r.docs?.length ? ' · ' + esc(r.docs.join(' · ')) : ''}</span>`
+    : `<span class="pck pck-warn" title="이 쌍은 쓰지 않고 같은 Size · 재질의 Tag 를 자동으로 넣습니다">⚠ ${esc(r.why)} → 자동</span>`;
+  const on = R.filter(r => r.ok).length;
+  host.innerHTML = `<h3 style="margin:0 0 6px">④ 유사 Tag 입력 (New → 유사) <span class="soft" style="font-weight:400">— 선택 · 엔지니어가 정한 유사 Tag 가 <b>우선</b>.
+      Size · Pipe Class(재질) · Ball/Butterfly 가 다르면 쓰지 않고 같은 Size · 재질의 Tag 를 자동으로 넣고 그 사유를 비고에 적습니다</span></h3>
+    <div class="prenin"><textarea data-sltext rows="3" placeholder="여러 줄 붙여넣기 — 한 줄에 한 쌍:  98BDV004 / 98ESDV111   (New Tag / 유사 Tag · 구분: / → , 탭)"></textarea>
+      <div><button data-sladd class="pri">＋ 목록에 넣기</button><button data-slrow>＋ 빈 줄</button>${R.length ? '<button data-slclr class="pdel">모두 지우기</button>' : ''}
+        <div class="soft" style="margin-top:6px">${R.length ? `${R.length}쌍 · 맞음 ${on}` : '아직 없음 — 없으면 같은 Size · 재질의 Tag 를 자동으로'}</div></div></div>
+    ${R.length ? `<div class="prenlist"><table class="t"><thead><tr><th>#</th><th>New Tag</th><th></th><th>유사 Tag</th><th>확인</th><th></th></tr></thead><tbody>
+      ${R.map((r, i) => `<tr><td class="mono">${i + 1}</td><td><input data-sln="${i}" value="${esc(r.new || '')}" placeholder="New Tag"></td><td class="parrow">≈</td>
+        <td><input data-sls="${i}" value="${esc(r.sim || '')}" placeholder="유사 Tag"></td><td>${st(r)}</td><td><button data-slx="${i}" class="pdel" title="이 줄 지우기">✕</button></td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  $('[data-sladd]', host).onclick = () => { const xs = renParse($('[data-sltext]', host).value).map(x => ({ new: x.old, sim: x.new }));
+    if (!xs.length) { toast("한 줄에 'New / 유사' 한 쌍씩 적어 주세요", 1); return; }
+    const key = t => String(t).toUpperCase().replace(/[^0-9A-Z]/g, '');
+    xs.forEach(x => { const i = (P.sl ||= []).findIndex(r => key(r.new) === key(x.new)); if (i >= 0) P.sl[i] = x; else P.sl.push(x); });
+    simSave(host); };
+  $('[data-slrow]', host).onclick = () => { (P.sl ||= []).push({ new: '', sim: '' }); drawSim(host); $(`[data-sln="${P.sl.length - 1}"]`, host)?.focus(); };
+  if ($('[data-slclr]', host)) $('[data-slclr]', host).onclick = () => { if (confirm(`유사 Tag 목록 ${R.length}쌍을 모두 지울까요?`)) { P.sl = []; simSave(host, '유사 Tag 목록을 비웠습니다'); } };
+  $$('[data-sln], [data-sls]', host).forEach(i => i.onchange = () => { const k = i.dataset.sln != null ? 'new' : 'sim', r = P.sl[+(i.dataset.sln ?? i.dataset.sls)];
+    r[k] = i.value.trim(); if (r.new && r.sim) simSave(host); });
+  $$('[data-slx]', host).forEach(b => b.onclick = () => { P.sl.splice(+b.dataset.slx, 1); simSave(host, '유사 Tag 한 쌍을 지웠습니다'); });
+}
+
 async function renderPin() {
   const el = $('#v-pin');
   const { rows, lone } = plan(), act = rows.filter(r => !r.off);
@@ -756,6 +794,7 @@ async function renderPin() {
         : '<div class="soft">최신 Rev. PDF 를 넣으면 여기에 짝이 나옵니다.</div>'}
       ${lone.length ? `<div class="soft" style="margin-top:6px">짝 없는 이전 파일: ${lone.map(f => `<span class="plone" draggable="true" data-fk="${f.k}">${esc(flab(f))}</span>`).join(' ')}</div>` : ''}</div>
     <div class="card pren" data-ren></div>
+    <div class="card pren" data-sl></div>
     <div class="pstart"><button class="pbig pri pgo" data-go ${ok.length && !bad && !need ? '' : 'disabled'}>▶ 검토 시작 (${ok.length}쌍)</button>
       <span class="soft" data-gost>${bad ? `<b class="pf-err">✕ ${bad}쌍 — 파일 안의 TITLE NO. · REV. 가 짝과 맞지 않습니다 (빨간 줄)</b> ` : ''}${need ? `<b class="pwarn">⚠ ${need}쌍 확인 필요</b> ` : ''}${ok.length && !bad && !need ? '새 파일을 올리고 읽은 뒤 최종 검토 화면으로 갑니다' : ''}</span></div>`;
   P.stg.old.concat(P.stg.new).forEach(f => { f.fresh = false; });
@@ -805,6 +844,8 @@ async function renderPin() {
     delete P.mt[f.k]; delete P.mt[a.k]; toast(`${a.label} ↔ ${f.label} 바꿈 — 파일 안 REV. 순서대로`); renderPin(); });
   if (P.ren == null) P.ren = await api('GET', `/projects/${S.pid}/pds/renames`).then(j => j.items, () => []);
   drawRen($('[data-ren]', el));
+  if (P.sl == null) P.sl = await api('GET', `/projects/${S.pid}/pds/simlist`).then(j => j.items, () => []);
+  drawSim($('[data-sl]', el));
   $('[data-goprv]', el)?.addEventListener('click', () => { P.useSet = 1; LS.set('pds.useset', 1); V.go('prv'); });
   $('[data-unset]', el)?.addEventListener('click', async () => { await api('PUT', `/projects/${S.pid}/pds/set`, { pairs: [] }); toast('검토 세트를 지웠습니다 — 최종 검토는 PDS 전체'); renderPin(); });
   $('[data-go]', el).onclick = () => startReview(ok, $('[data-gost]', el), $('[data-go]', el));
@@ -843,6 +884,6 @@ async function startReview(rows, st, btn) {
 
 const RUN = { pin: renderPin, pdash: renderDash, prv: renderReview, psum: renderSum, ptags: renderTags, pcmp: renderCmp };
 window.PDS = { changed() { if (S.view === 'prv') renderReview(true); else if (S.view === 'pin') renderPin(); },
-  render(v) { P.sum = null; P.tags = null; P.ckey = null; P.ren = null;          // each menu visit reads afresh (a PDS just uploaded shows at once)
+  render(v) { P.sum = null; P.tags = null; P.ckey = null; P.ren = null; P.sl = null;          // each menu visit reads afresh (a PDS just uploaded shows at once)
   (RUN[v] || renderDash)().catch(e => { console.error(e); toast(e.message, 1); }); } };
 })();

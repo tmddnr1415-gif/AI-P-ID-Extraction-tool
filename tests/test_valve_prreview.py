@@ -73,14 +73,16 @@ def test_user_confirmed_similar_tag_replaces_the_automatic_pick(tmp_path):
     from app.valve import prreview
     prev, lat, fin = _three(tmp_path)
     auto = {x["tag"]: x for x in prreview.review(prev, lat, fin)["items"]}
-    other = next(t for t in auto["77XV200"]["sim_cands"][1:])
-    R = prreview.review(prev, lat, fin, None, {"77XV200": {"sim": other, "by": "kim", "at": "2026-12-04 10:00"},
+    assert auto["77XV200"]["sim"] == ""                                       # the only 3" valve
+    R = prreview.review(prev, lat, fin, None, {"77XV200": {"sim": "77XV001", "by": "kim", "at": "2026-12-04 10:00"},
                                                "77MOV002": {"sim": "77XV001", "by": "kim", "at": "2026-12-04"}})
     by = {x["tag"]: x for x in R["items"]}
-    assert by["77XV200"]["sim"] == other and by["77XV200"]["sim_conf"]["by"] == "kim"
-    assert prreview.sim_text(by["77XV200"]) == f"유사 Tag: {other} (사용자 확정 · kim 2026-12-04)"
-    h = by["77MOV002"]
+    # valve70: the engineer's tag is used only when Size · Pipe Class · Body agree — 77XV001 is 4", 77XV200 3"
+    assert by["77XV200"]["sim"] == "" and by["77XV200"]["sim_conf"] is None and 'Size 4"≠3"' in by["77XV200"]["sim_note"]
+    assert "77XV001" in prreview.sim_text(by["77XV200"])
+    h = by["77MOV002"]                                                          # a HOLD tag has no values yet → the engineer's stands
     assert h["sim"] == "77XV001" and "77XV001" in h["sim_cands"] and "(사용자 확정)" in h["note"] and h["body"] == "Ball"
+    assert prreview.sim_text(h) == "유사 Tag: 77XV001 (사용자 확정 · kim 2026-12-04)" and len(set(h["sim_cands"])) == len(h["sim_cands"])
     gone = prreview.review(prev, lat, fin, None, {"77XV200": {"sim": "77XV999"}})               # no longer in the 최종 Rev.
     assert {x["tag"]: x for x in gone["items"]}["77XV200"]["sim_conf"] is None
 

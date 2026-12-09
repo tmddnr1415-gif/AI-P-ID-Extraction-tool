@@ -621,3 +621,15 @@
   없으면 빈칸 · 화면 후보 목록은 합리적인 것 먼저.  실물: 98BDV004 → 98BDV003 (전엔 98ESDV111) · 315MOV980010 → 315MOV980006.
 - Ball/Butterfly: Rev. 비교 시트 Tag 아래 '[Ball]'(파랑) · '[Butterfly]'(보라) · Summary 끝 'Ball 수 · Butterfly 수 (최신 Rev.)';
   PR Review 시트에 'Body Type' 열(E · 병합 · 같은 색) — 그 뒤 열이 한 칸씩 밀림(틀 고정 K5) · 시트 이름 = 문서 번호 전체.
+
+## 2026-12-09 · valve70 — 유사 Tag 는 엔지니어 목록 우선
+
+- 사용자(Excel 사진 8장): "유사 tag 는 첨부 사진 기준을 우선 · 첨부에 오류가 있으면 사이즈와 재질이 같은 유사 tag 를 new tag 에 부여".
+- 프로젝트 목록 `pds.simlist` ({new key: {sim, new_tag, by, at}}) · `GET/PUT /pds/simlist`(확인 결과 ok · why · docs) · 검토 준비 ④ 카드(붙여넣기 'New / 유사').
+  최종 검토 화면의 문서별 확정(`pds.sim.{문서}`)이 목록보다 우선(`_sims_all`).
+- `pdsrev.pick_sim`: 엔지니어 Tag 를 이 PDS → 프로젝트 모든 PDS(`api._pds_ref`, 최신 Rev. 먼저)에서 찾아 `sim_mismatch`(Body·Size·Pipe Class,
+  둘 다 적힌 것만) 가 없으면 그대로; 있으면 자동(같은 PDS 기존 Tag → 같은 PDS → 프로젝트, reasonable_like) + 비고 "사용자 유사 Tag X 는 Size 2"≠3" → …".
+  PR Review(`prreview._sims`) 도 같은 규칙 · 검토 의견에 사유.  HOLD(값 없음) Tag 는 엔지니어 Tag 그대로.
+- 실물(사진 48쌍): 41쌍 맞음 · 4쌍 Size 다름(98BDV980003/207/307/407) → 자동(98BDV980107 등, 980003 은 같은 Size·재질 없음 → 빈칸+사유) ·
+  98MOV201~203 은 올린 261208 파일에 없음(사진은 261129 Advance 의 HOLD).  시험 2137 통과.
+- (같은 회차 추가) Rev. 비교 Summary 끝 열: Ball · Butterfly 수 를 이전 Rev. 과 최신 Rev. 따로 (사용자: '이전 Rev. 에 valve type 별 수량, 최신 Rev. 에 valve type 별 수량').
