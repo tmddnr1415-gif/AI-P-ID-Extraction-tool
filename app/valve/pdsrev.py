@@ -367,6 +367,39 @@ _FOOT = re.compile(r"\b(\d{2,4}-\d{2}-[A-Z]{2}-[A-Z]{3}-\d{5})[_ ]Rev\.?\s*([A-Z
 _ADV = re.compile(r"\bADVANCED?\s*COPY\b", re.I)
 
 
+_DTS = re.compile(r"\b\d{2,4}-\d{2}-PR-DTS-\d{5}\b")
+
+
+def bundle_parts(texts: list[str]) -> list[tuple[str, int, int]]:
+    """valve69 (user 2026-12-09: 'Brownfield_Total' · a requisition's 'Process_Data' — several PDS bound in one PDF): the cover page of
+    each PDS (its NOTES / title block with the PDS number, the page that is not a data or notes page) → [(doc_no, first page,
+    last page)] (0-based, last included).  Pages before the first cover (a requisition's own cover) are left out.  [] when
+    the PDF holds fewer than two different PDS numbers — then it is one document, as before."""
+    covers = []
+    for i, t in enumerate(texts):
+        head = (t or "").lstrip()[:400].upper()
+        m = _DTS.search(t or "")
+        if m and ("NOTES" in head[:40] or "PROCESS DATA SHEET" in (t or "").upper()) and not re.search(r"(?im)^\s*Sr\.?\s*No", (t or "")[:300]):
+            if not covers or covers[-1][0] != m.group(0):          # the same number again = more pages of the same PDS
+                covers.append((m.group(0), i))
+    if len({c[0] for c in covers}) < 2:
+        return []
+    return [(dn, i, (covers[n + 1][1] - 1) if n + 1 < len(covers) else len(texts) - 1) for n, (dn, i) in enumerate(covers)]
+
+
+def split_bundle(data: bytes) -> list[tuple[str, bytes]]:
+    """bundle_parts as separate PDF bytes [(doc_no, pdf bytes)] — [] for a single PDS."""
+    import pymupdf
+    with pymupdf.open(stream=data, filetype="pdf") as d:
+        parts = bundle_parts([d[i].get_text() for i in range(d.page_count)])
+        out = []
+        for dn, a, b in parts:
+            with pymupdf.open() as x:
+                x.insert_pdf(d, from_page=a, to_page=b, annots=True)
+                out.append((dn, x.tobytes(garbage=3, deflate=True)))
+    return out
+
+
 def rev_rank(rev: str, advance: bool = False) -> float | None:
     """The order of Revs.: A < B < … < Z (C0 just after C) < 0 < 1 < …; an Advance Copy just after its own Rev."""
     r = str(rev or "").upper().strip()
@@ -495,8 +528,52 @@ def _tail(a, b) -> int:
     return n
 
 
+# valve69 (user 2026-12-09: '유사 tag 는 합리적(Size, Material Type)이 유사하다고 판단되면 반영'): a similar tag must be the same
+# kind of valve — the same body (Ball ≠ Butterfly), the same size, the same Pipe Class (material) and the same duty
+# (a shut-off ESDV · SDV · XV may stand for one another; a blowdown BDV only for a BDV, an MOV only for an MOV).
+_FGROUP = {"ESDV": "SHUT", "SDV": "SHUT", "XV": "SHUT", "BDV": "BDV", "MOV": "MOV"}
+
+
+def body(valve_type) -> str:
+    """'BALL' · 'Ball Valve' · 'BALL VALVE' → 'Ball'; 'Butterfly' · 'BUTTERFLY VALVE' → 'Butterfly' ('' when not written)."""
+    t = str(valve_type or "").upper()
+    for k, v in (("BUTTERFLY", "Butterfly"), ("BALL", "Ball"), ("GATE", "Gate"), ("GLOBE", "Globe"), ("PLUG", "Plug"), ("CHECK", "Check")):
+        if k in t:
+            return v
+    return str(valve_type or "").strip().title()
+
+
+def duty(tag) -> str:
+    f = _func(tag)
+    return _FGROUP.get(f, f)
+
+
+def _vsize(r) -> str:
+    for k in ("valve_size", "line_size"):
+        v = _size((r or {}).get(k))
+        if v and not _blank(v) and v.upper() != "HOLD":
+            return v
+    return ""
+
+
+def reasonable_like(row: dict | None, cand: dict | None) -> bool:
+    """valve69: cand may be shown as row's similar tag — same duty, and wherever row has them written, the same body type,
+    the same size and the same Pipe Class.  (A row with nothing written — a 'HOLD' tag — is matched on its duty alone.)"""
+    if not row or not cand or duty(row.get("tag")) != duty(cand.get("tag")):
+        return False
+    b = body(row.get("valve_type"))
+    if b and body(cand.get("valve_type")) != b:
+        return False
+    sz = _vsize(row)
+    if sz and _vsize(cand) != sz:
+        return False
+    pc = _txt(row.get("piping_class"))
+    return not (pc and not _blank(pc) and pc.upper() != "HOLD" and _txt(cand.get("piping_class")) != pc)
+
+
 def similar_tag(row: dict | None, pool: dict) -> str:
-    """valve68: the tag of pool (tag_key → row) most like row — same Line Size and same Pipe Class required, then function letters ·
+    """valve68: the tag of pool (tag_key → row) most like row — same Line Size and same Pipe Class required (valve69: and
+    reasonable_like — the same body type · valve size · duty), then function letters ·
     valve type · section · the same tail of the number · the nearest Design Pressure.  '' when none has that Line Size and Pipe Class."""
     if not row:
         return ""
@@ -509,7 +586,7 @@ def similar_tag(row: dict | None, pool: dict) -> str:
         return float(m.group(0)) if m else None
     d0, ranked = dp(row), []
     for k, r in pool.items():
-        if k == row.get("tag_key") or _size(r.get("line_size")) != ls or _txt(r.get("piping_class")) != pc:
+        if k == row.get("tag_key") or _size(r.get("line_size")) != ls or _txt(r.get("piping_class")) != pc or not reasonable_like(row, r):
             continue
         d1 = dp(r)
         ranked.append(((-(_func(r.get("tag")) == _func(row.get("tag"))), -(_txt(r.get("valve_type")) == _txt(row.get("valve_type"))),
@@ -526,6 +603,7 @@ def tagkey(t: str) -> str:
 
 FILL_STATUS = {"Changed": "FFF2CC", "No Change": "", "New": "C6E0B4", "Delete": "D9D9D9", "Tag 변경": "F8CBAD"}
 FILL_LEVEL = {"High": "FFC7CE", "Med": "FFEB9C", "Min": "E2EFDA"}
+BODY_LOOK = {"Ball": ("1F4E79", "DDEBF7"), "Butterfly": ("7030A0", "E4DFEC")}   # valve69: (font, fill) of the body label
 WIDTHS = {"A": 5, "B": 13, "C": 15, "D": 14, "E": 7, "F": 7, "G": 22, "H": 9, "I": 16, "J": 9, "K": 22, "L": 9, "M": 9, "N": 9,
           "O": 9, "P": 11}
 LANGS = ("ko", "en")
@@ -535,7 +613,7 @@ LANGS = ("ko", "en")
 T = {
     "ko": {
         "prev": "이전", "new": "최신", "imp": "중요도", "spare": "이전 Tag", "overall": "중요도(종합)", "note": "비고 / 사유",
-        "suspect": '(변경 의심 "{t}")', "susrow": '변경 의심', "sim": "유사 Tag", "no_prev": "(이전 Rev. 없음)", "no_new": "({r} 미확인)", "high_sheet": "High 변경 목록", "size_sheet": "Summary (Sizing 영향)",
+        "suspect": '(변경 의심 "{t}")', "n_body": "{{b}} 수 ({n})", "susrow": '변경 의심', "sim": "유사 Tag", "no_prev": "(이전 Rev. 없음)", "no_new": "({r} 미확인)", "high_sheet": "High 변경 목록", "size_sheet": "Summary (Sizing 영향)",
         "sheet_title": "{L}. {dn}{area} – {o} vs {n} Process Data 변경 비교",
         "sheet_note": "각 Tag: 1행 이전 Rev. / 2행 최신 {n}(변경값 붉은 글씨) / 3행 중요도(변경 항목별 High·Med·Min). "
                       "Status·Tag·종합 중요도는 1행에만 표기. 중요도 기준은 Summary 시트 참조.",
@@ -584,7 +662,7 @@ T = {
     },
     "en": {
         "prev": "Previous", "new": "Latest", "imp": "Importance", "spare": "Previous Tag", "overall": "Overall Importance", "note": "Remarks / Reason",
-        "suspect": '(suspected rename "{t}")', "susrow": 'Suspected', "sim": "Similar Tag", "no_prev": "(not in previous Rev.)", "no_new": "(not found in {r})", "high_sheet": "High Changes", "size_sheet": "Summary (Sizing Impact)",
+        "suspect": '(suspected rename "{t}")', "susrow": 'Suspected', "sim": "Similar Tag", "n_body": "{{b}} ({n})", "no_prev": "(not in previous Rev.)", "no_new": "(not found in {r})", "high_sheet": "High Changes", "size_sheet": "Summary (Sizing Impact)",
         "sheet_title": "{L}. {dn}{area} – {o} vs {n} Process Data Change Comparison",
         "sheet_note": "Each tag: row 1 previous Rev. / row 2 latest {n} (changed values in red) / row 3 importance (High·Med·Min per changed item). "
                       "Status, Tag and overall importance on row 1 only. Importance criteria: see the Summary sheet.",
@@ -751,6 +829,11 @@ def workbook(docs: list[dict], lang: str = "ko", marks: dict | None = None) -> b
             c.fill = fill(FILL_STATUS.get(st, ""))
             ws.cell(r, 3, it["tag"])
             ws.cell(r, 4, it.get("old_tag") or None)
+            bd = body((n or {}).get("valve_type") or (o or {}).get("valve_type"))
+            if bd:                                       # valve69 (user 2026-12-09): Ball / Butterfly told apart under each tag
+                fg, bg = BODY_LOOK.get(bd, ("404040", "F2F2F2"))
+                c = ws.cell(r + nb - 1, 3, f"[{bd}]")
+                c.font, c.fill, c.alignment = Font(size=9, bold=True, color=fg), fill(bg), mid
             if it.get("suspect"):                                                # valve55: the hint under the tag
                 c = ws.cell(r + 1, 3, L_["suspect"].format(t=", ".join(it["suspect"])))
                 c.font, c.fill = Font(size=8, italic=True, bold=True, color="C55A11"), fill("FCE4D6")
@@ -802,13 +885,16 @@ def workbook(docs: list[dict], lang: str = "ko", marks: dict | None = None) -> b
     sm.cell(1, 1, L_["sum_title"]).font = Font(bold=True, size=14)
     files = " · ".join(f"{d['old_name']} → {d['new_name']}" for d in docs)
     sm.cell(2, 1, L_["sum_note"].format(files=files)).font = Font(size=9)
-    cols = [fmt(c) for c in L_["sum_cols"]]
+    cols = [fmt(c) for c in L_["sum_cols"]] + [fmt(L_["n_body"]).format(b=b) for b in ("Ball", "Butterfly")]   # valve69
     header(sm, 4, cols)
     for i, (L, d, sn) in enumerate(zip(letters, docs, names)):
         rr = 5 + i
         row = [L, d["doc_no"], d.get("area") or "", _rev(d["old_rev"]), d["result"]["counts"]["old_tags"], d["result"]["counts"]["new_tags"]]
         row += [f"={cnt(sn, 'Changed*', lv)}+{cnt(sn, REN, lv)}" for lv in ("High", "Med", "Min")]
         row += [f"={cnt(sn, s)}" for s in ("No Change", "New", "Delete", REN)]
+        row += [""] * (len(cols) - 2 - len(row))
+        live = [body((it["new"] or {}).get("valve_type")) for it in d["result"]["items"] if it["new"]]
+        row += [live.count("Ball"), live.count("Butterfly")]                     # valve69: latest-Rev. tags by body type
         for j, v in enumerate(row, 1):
             c = sm.cell(rr, j, v)
             c.border, c.font = box, Font(size=10)

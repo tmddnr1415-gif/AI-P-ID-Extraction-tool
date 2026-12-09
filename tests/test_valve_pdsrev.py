@@ -461,3 +461,74 @@ def test_valve68_new_tag_similar_by_line_size_and_pipe_class_and_status_merged(t
     for i in news:
         r = next(r for r in range(5, ws.max_row + 1) if ws.cell(r, 3).value == i["tag"])
         assert ws.cell(r, 2).value == ("New" + (f"\n(유사 Tag: {i['sim']})" if i["sim"] else ""))
+
+
+def test_valve69_reader_sr_dot_rev_column_bundle_split_reasonable_similar_and_body_label(tmp_path, monkeypatch):
+    """valve69 (user 2026-12-09: Brownfield_Total · a requisition's Process_Data — many PDS in one PDF; '유사 tag 는 합리적(Size,
+    Material Type)이 유사할 때만'; 'Ball 과 Butterfly 를 명확하게 구분').  Made-up PDS only."""
+    import sys
+
+    import openpyxl
+    from app.valve import pdsrev, process
+    T = sys.modules[__name__]
+    # 1) a header 'Sr.' (with a dot) after a 'Rev' column — rows are still read
+    monkeypatch.setattr(T, "COLS", [("Rev", ""), ("Sr.", "")] + COLS[1:])
+    monkeypatch.setattr(T, "KEYS", ["rev"] + KEYS)
+    monkeypatch.setattr(T, "W", [14] + W)
+    f = tmp_path / "srdot.pdf"
+    f.write_bytes(T._pds([("Process Data for On-Off Valve", [_row("77XV001", rev="0"), _row("77XV002", rev="0")])], "0"))
+    assert [r["tag"] for r in process.read_process_data(str(f))["rows"]] == ["77XV001", "77XV002"]
+    monkeypatch.undo()
+    # 2) a bundle: a requisition cover, then two PDS → two parts by their own numbers (the cover page left out)
+    a = _pds([("Process Data for On-Off Valve", [_row("77XV001")])], "0")
+    monkeypatch.setattr(T, "DN", "778-98-PR-DTS-00002")
+    b = T._pds([("Process Data for On-Off Valve", [_row("78XV001"), _row("78XV002")])], "B")
+    monkeypatch.undo()
+    out = pymupdf.open()
+    req = out.new_page(width=1190, height=842)
+    req.insert_text((60, 80), "MATERIAL REQUISITION — INSTRUMENT VALVES", fontsize=12)
+    for part in (a, b):
+        with pymupdf.open(stream=part, filetype="pdf") as d:
+            out.insert_pdf(d)
+    bundle = out.tobytes()
+    parts = pdsrev.split_bundle(bundle)
+    assert [dn for dn, _ in parts] == [DN, "778-98-PR-DTS-00002"]
+    assert [pymupdf.open(stream=p, filetype="pdf").page_count for _, p in parts] == [2, 2]
+    assert pdsrev.split_bundle(a) == []                                        # one PDS stays one document
+    # the upload stores each PDS as its own document; the peek tells the screen it is a bundle
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv("PID_DATA_DIR", str(tmp_path / "data"))
+    from app.valve import api
+    app = FastAPI()
+    app.include_router(api.router)
+    c = TestClient(app)
+    pid = c.post("/api/valve/projects", json={"name": "bundle"}).json()["id"]
+    pk = c.post(f"/api/valve/projects/{pid}/pds/peek", files=[("files", ("total.pdf", bundle, "application/pdf"))]).json()
+    assert [x["doc_no"] for x in pk["files"][0]["bundle"]] == [DN, "778-98-PR-DTS-00002"]
+    j = c.post(f"/api/valve/projects/{pid}/upload", data={"kind": "process"}, files=[("files", ("total.pdf", bundle, "application/pdf"))]).json()
+    for _ in range(400):
+        if c.get(f"/api/valve/jobs/{j['id']}").json()["status"] != "running":
+            break
+        time.sleep(0.05)
+    assert len(j["ids"]) == 2
+    docs = {d["doc_no"] for d in c.get(f"/api/valve/projects/{pid}/pds/summary").json()["documents"]}
+    assert {DN, "778-98-PR-DTS-00002"} <= docs
+    # 3) a similar tag only when it is reasonable: the same body · size · Pipe Class · duty
+    new = {"tag": "77ESDV120", "tag_key": "77ESDV120", "valve_type": "BALL VALVE", "line_size": '2"', "valve_size": '2"', "piping_class": "XC0K8"}
+    pool = {"77BDV004": {"tag": "77BDV004", "valve_type": "BALL VALVE", "line_size": '2"', "valve_size": '2"', "piping_class": "XC0K8"},
+            "77SDV010": {"tag": "77SDV010", "valve_type": "BUTTERFLY VALVE", "line_size": '2"', "valve_size": '2"', "piping_class": "XC0K8"}}
+    assert pdsrev.similar_tag(new, pool) == ""                                 # a BDV is not a shut-off valve · Butterfly ≠ Ball
+    pool["77XV011"] = {"tag": "77XV011", "valve_type": "Ball", "line_size": '2"', "valve_size": '2"', "piping_class": "XC0K8"}
+    assert pdsrev.similar_tag(new, pool) == "77XV011"                          # XV · ESDV · SDV are all shut-off valves
+    assert pdsrev.body("BALL") == pdsrev.body("Ball Valve") == "Ball" and pdsrev.body("BUTTERFLY VALVE") == "Butterfly"
+    # 4) the Rev. 비교 Excel: '[Ball]' / '[Butterfly]' under each tag, and the latest-Rev. count of each in the Summary
+    R = pdsrev.compare(_parse(tmp_path, "o9.pdf", _pds([("Process Data for On-Off Valve", [_row("77XV001")])], "B")),
+                       _parse(tmp_path, "n9.pdf", _pds([("Process Data for On-Off Valve", [_row("77XV001"), _row("77SDV002", valve_type="BUTTERFLY VALVE")])], "0")))
+    wb = openpyxl.load_workbook(io.BytesIO(pdsrev.workbook([{"doc_no": DN, "area": "", "old_rev": "B", "new_rev": "0", "old_name": "o", "new_name": "n", "result": R}])))
+    ws = wb.worksheets[1]
+    labels = [ws.cell(r, 3).value for r in range(5, ws.max_row + 1) if str(ws.cell(r, 3).value or "").startswith("[")]
+    assert labels == ["[Ball]", "[Butterfly]"]
+    sm = wb["Summary"]
+    hd = [sm.cell(4, c).value for c in range(1, sm.max_column + 1)]
+    assert sm.cell(5, hd.index("Ball 수 (Rev.0)") + 1).value == 1 and sm.cell(5, hd.index("Butterfly 수 (Rev.0)") + 1).value == 1

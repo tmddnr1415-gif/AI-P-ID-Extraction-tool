@@ -608,3 +608,16 @@
   기능 글자(BDV·ESDV·XV) · Valve type · 구분 · 번호 끝자리 같은 길이 · Design Pressure 가까운 순.  없으면 빈칸(만들지 않음).  `compare` 의 New 항목에 `sim`.
 - `pdsrev.workbook`: Status = "New\n(유사 Tag: X)" (영문 'Similar Tag') · Status 열을 No 처럼 그 Tag 의 줄 전체로 병합.  Rev. 비교 화면 Status 칸에도 같은 글.  API `/pds/compare` items 에 `sim`.
 - 실 PDS(Rev.B/C0 → 261208 Rev.0) 확인: New 59개 중 58개에 유사 Tag (98BDV980003 만 같은 Size·Class 기존 Tag 없음).  시험 2135 passed.
+
+## 2026-12-09 · valve69 — Brownfield 묶음 PDF · 합리적 유사 Tag · Ball/Butterfly 구분
+
+- 사용자: "Brownfield_Total_Rev.0 · Process_Data_(구매요청서) 첨부로 검토해 Excel" · "유사 tag 는 합리적(Size, Material Type)일 때만" ·
+  "Excel brownfield 는 Ball 과 Butterfly 를 명확하게 구분".
+- 묶음 PDF: `pdsrev.bundle_parts/split_bundle` — 표지(NOTES 로 시작하거나 PROCESS DATA SHEET + PR-DTS 번호) 마다 나눔, 첫 표지 앞(구매요청서 표지)은 뺌,
+  PDS 번호 2개 미만이면 나누지 않음.  `upload`(kind process) 가 문서별로 저장 · `pds/peek` 이 `bundle` 을 알려 검토 준비 화면이 바로 올려 줄마다 넣음.
+  실물: Brownfield_Total 51쪽 → 14개 · Process_Data_ 61쪽 → 17개.
+- 머리줄: 'Sr.'(점) · 'Sr no.' 앞에 'Rev' 열 (999-19 · 08-84 Rev.C) — READER_V 7.
+- 유사 Tag: `pdsrev.reasonable_like` = 같은 기능 묶음 + (적혀 있으면) 같은 Body(Ball≠Butterfly) · Size · Pipe Class.  PR Review(`prreview._sims`)도 같은 규칙,
+  없으면 빈칸 · 화면 후보 목록은 합리적인 것 먼저.  실물: 98BDV004 → 98BDV003 (전엔 98ESDV111) · 315MOV980010 → 315MOV980006.
+- Ball/Butterfly: Rev. 비교 시트 Tag 아래 '[Ball]'(파랑) · '[Butterfly]'(보라) · Summary 끝 'Ball 수 · Butterfly 수 (최신 Rev.)';
+  PR Review 시트에 'Body Type' 열(E · 병합 · 같은 색) — 그 뒤 열이 한 칸씩 밀림(틀 고정 K5) · 시트 이름 = 문서 번호 전체.

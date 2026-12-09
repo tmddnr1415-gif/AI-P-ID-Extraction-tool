@@ -637,6 +637,20 @@ async function addFiles(side, files) {
     j.files.forEach((r, n) => Object.assign(its[n], r, { busy: false, err: r.error, st: r.error || (r.id ? '이미 올라온 파일 — 다시 올리지 않음' : '대기 — 검토 시작 때 올림') }));
   } catch (e) { its.forEach(f => { f.busy = false; f.err = e.message; f.st = e.message; }); }
   renderPin();
+  // valve69 (user 2026-12-09: Brownfield_Total · requisition 'Process_Data'): a PDF that binds several PDS is uploaded now, split per PDS,
+  // and each PDS takes its own line (and is matched by its own TITLE NO. · REV.)
+  for (const f of its.filter(x => x.bundle?.length && !x.err)) {
+    f.busy = true; f.st = `PDS ${f.bundle.length}개 묶음 — 나눠 올리는 중…`; renderPin();
+    try {
+      const fd2 = new FormData(); fd2.append('kind', 'process'); fd2.append('files', f.file, f.name);
+      const j = await api('POST', `/projects/${S.pid}/upload`, fd2);
+      for (let t = 0; t < 2400; t++) { const s2 = await api('GET', `/jobs/${j.id}`); if (s2.status !== 'running') break; f.st = `PDS ${f.bundle.length}개 묶음 — 읽는 중 ${s2.done || 0}/${s2.total || '?'}`; renderPin(); await new Promise(r => setTimeout(r, 500)); }
+      P.stg[side] = P.stg[side].filter(x => x !== f);
+      const names = Object.fromEntries((j.ids || []).map((id, n) => [id, `${f.name} › ${f.bundle[n]?.doc_no || n + 1}`]));
+      toast(`${f.name} — PDS ${(j.ids || []).length}개로 나눠 올렸습니다`);
+      await addUploaded(side, j.ids || [], names);
+    } catch (e) { f.busy = false; f.err = e.message; f.st = e.message; renderPin(); }
+  }
 }
 async function addUploaded(side, ids, names = {}) {
   const its = ids.map(id => ({ k: 'f' + (++FK), side, file: null, name: names[id] || '', id, st: '읽는 중…', busy: true, err: '', fresh: true }));

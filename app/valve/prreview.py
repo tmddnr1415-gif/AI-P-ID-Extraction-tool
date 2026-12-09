@@ -40,11 +40,7 @@ def missing_of(text: str) -> list[str]:
 
 
 def body_of(valve_type) -> str:
-    t = str(valve_type or "").upper()
-    for k, v in (("BUTTERFLY", "Butterfly"), ("BALL", "Ball"), ("GATE", "Gate"), ("GLOBE", "Globe"), ("PLUG", "Plug"), ("CHECK", "Check")):
-        if k in t:
-            return v
-    return str(valve_type or "").strip().title() or "미분류"
+    return pdsrev.body(valve_type) or "미분류"
 
 
 def function_of(tag: str) -> str:
@@ -98,6 +94,19 @@ def similar_list(target: dict, pool: dict, prev_keys: set, exclude: set, n: int 
             k)
         ranked.append((score, r["tag"]))
     return [t for _, t in sorted(ranked)[:n]]
+
+
+def _sims(target: dict, pool: dict, prev_keys: set, exclude: set, conf: dict | None) -> tuple[str, dict | None, list[str]]:
+    """valve69: (similar tag, confirmation, candidates).  The automatic pick is only a reasonable one (pdsrev.reasonable_like —
+    same body type · size · Pipe Class · duty) — none such → '' (nothing made up).  The candidates list keeps the reasonable
+    ones first, then the nearest others, for the engineer to choose from on the screen."""
+    allc = similar_list(target, pool, prev_keys, exclude, 12)
+    ok = [t for t in allc if pdsrev.reasonable_like(target, pool.get(pdsrev.tagkey(t)))]
+    sim, c = _pick_sim(ok, conf, pool)
+    cands = ok + [t for t in allc if t not in ok]
+    if sim and sim not in cands:
+        cands.insert(0, sim)
+    return sim, c, cands[:8]
 
 
 def _pick_sim(cands: list[str], conf: dict | None, pool: dict) -> tuple[str, dict | None]:
@@ -154,8 +163,7 @@ def review(prev: dict, latest: dict | None, final: dict, links: dict | None = No
             continue
         o = O.get(k)
         target = dict(o) if o else {"tag": t, "section": "MOV" if function_of(t) == "MOV" else "On-Off"}
-        cands = similar_list(target, F, set(O), {k})
-        sim, conf = _pick_sim(cands, sims.get(k), F)
+        sim, conf, cands = _sims(target, F, set(O), {k}, sims.get(k))
         hold = {fk: HOLD for fk, _ in FIELDS if fk in ("valve_size", "line_size", "piping_class")}
         hold.update(tag=t, tag_key=k, section=target["section"], valve_type=(F.get(pdsrev.tagkey(sim)) or {}).get("valve_type") if sim else None)
         prev_item = next((i for i in items if i["status"] == "Delete" and pdsrev.tagkey(i["tag"]) == k), None)
@@ -169,8 +177,7 @@ def review(prev: dict, latest: dict | None, final: dict, links: dict | None = No
     for x in items:                                                   # New: the most similar tag for the reviewer's reference
         if x["final"] == F_NEW and x["fin"]:
             k = pdsrev.tagkey(x["tag"])
-            x["sim_cands"] = similar_list(x["fin"], F, set(O), {k})
-            x["sim"], x["sim_conf"] = _pick_sim(x["sim_cands"], sims.get(k), F)
+            x["sim"], x["sim_conf"], x["sim_cands"] = _sims(x["fin"], F, set(O), {k}, sims.get(k))
     # numbering (v9): the 이전 Rev.'s items 1..N in its order — a true Delete keeps its place but shows no No. —
     # then the New / HOLD items N+1…
     oorder = {k: i for i, k in enumerate(O)}
@@ -258,7 +265,8 @@ FILL_ROW = {"최종": "DDEBF7", "사유": "FFF2CC"}
 FILL_FINAL = {F_NEW: "C6E0B4", F_DEL: "D9D9D9", F_CHG: "FFF2CC", F_REN: "F8CBAD", F_SAME: "", F_HOLD: "FCE4D6"}
 
 
-SCREEN = {"비고": "비고 / 사유"}                                   # Excel head → the 최종 검토 screen column (valve63 colours)
+SCREEN = {"비고": "비고 / 사유"}
+BODY_LOOK = {"Ball": ("1F4E79", "DDEBF7"), "Butterfly": ("7030A0", "E4DFEC")}   # valve69: (font, fill) of the Body Type cell                                   # Excel head → the 최종 검토 screen column (valve63 colours)
 
 
 def compare_workbook(docs: list[dict], marks: dict | None = None) -> bytes:
@@ -281,6 +289,10 @@ def compare_workbook(docs: list[dict], marks: dict | None = None) -> bytes:
         if key[0] == "h":
             cell.font, cell.fill, cell.border = f(bold=True), fill(key[1]), bd
             cell.alignment = al(horizontal="center", vertical="center", wrap_text=True)
+        elif key[0] == "b":                                  # valve69: Body Type cell
+            fg, bg = BODY_LOOK.get(key[1], ("404040", ""))
+            cell.font, cell.fill, cell.border = f(bold=True, color=fg), fill(bg), bd
+            cell.alignment = al(horizontal="center", vertical="center", wrap_text=True)
         else:
             _, red, bold, gone, strike, row_fill, wrap = key[:7]
             cell.font = f(bold=red or bold, color="FF0000" if red else ("7F7F7F" if gone else None), strike=strike)
@@ -291,11 +303,12 @@ def compare_workbook(docs: list[dict], marks: dict | None = None) -> bytes:
     sm = wb.active
     sm.title = "Summary"
     _summary_sheet(sm, docs, S)
-    head = ["No.", "최종 Status", "Status", "Tag", "이전 Tag", "검토 의견", "Source Doc", "Rev.", "Row"] + [h for _, h in FIELDS] + ["비고"]
-    last = len(head)
+    head = ["No.", "최종 Status", "Status", "Tag", "Body Type", "이전 Tag", "검토 의견", "Source Doc", "Rev.", "Row"] + [h for _, h in FIELDS] + ["비고"]
+    last, F0 = len(head), 11                                 # valve69: FIELDS start at column K (Body Type added after Tag)
     used = set()
     for d in docs:
-        name = re.sub(r"[\\/*?:\[\]]", "", f"{d.get('area') or ''} {d['doc_no'][-12:]}".strip())[:31]
+        # valve69 (user 2026-12-09, Brownfield): the whole document number — '24-09-PR-DTS-00002', not 'PR-DTS-00002_4'
+        name = re.sub(r"[\\/*?:\[\]]", "", f"{d.get('area') or ''} {d['doc_no']}".strip())[:31]
         while name in used:
             name = name[:28] + f"_{len(used)}"
         used.add(name)
@@ -335,23 +348,26 @@ def compare_workbook(docs: list[dict], marks: dict | None = None) -> bytes:
                           "최종": x["final"], "사유": {F_REN: "Tag 변경", F_HOLD: HOLD}.get(x["final"], x["final"])}.get(kind, "")
                 cells = {3: status if vals or kind == "사유" else ("(없음)" if kind != "이전" else "(이전 Rev. 에 없음)"),
                          4: (vals or {}).get("tag") or (x["tag"] if kind != "이전" and vals else ""),
-                         5: x["old_tag"] if kind == "최종" and x["final"] == F_REN else "",
-                         6: reason if kind == "사유" else (sim_text(x) if kind == "최종" else ""),
-                         7: d["doc_no"] if kind != "사유" else "", 8: rev, 9: kind}
+                         6: x["old_tag"] if kind == "최종" and x["final"] == F_REN else "",
+                         7: reason if kind == "사유" else (sim_text(x) if kind == "최종" else ""),
+                         8: d["doc_no"] if kind != "사유" else "", 9: rev, 10: kind}
                 if r == a:
-                    cells[1], cells[2] = x["no"], x["final"].replace(" (", "\n(")
+                    cells[1], cells[2], cells[5] = x["no"], x["final"].replace(" (", "\n("), x.get("body") or ""
                 edge = (r == a, r == b)
                 for c in range(1, last + 1):
                     v = cells.get(c)
-                    if 10 <= c < last and vals:
-                        v = vals.get(FIELDS[c - 10][0])
+                    if F0 <= c < last and vals:
+                        v = vals.get(FIELDS[c - F0][0])
                     if v not in (None, ""):
                         ws.cell(r, c, v)
                     if c <= 2:                                           # No. · 최종 Status: merged over the item
                         style(ws.cell(r, c), ("h", ffin) + edge)
                         continue
-                    red = c < last and c >= 10 and FIELDS[c - 10][0] in dif
-                    wrap = c in (6, last) or (c >= 10 and c < last and FIELDS[c - 10][0] in ("location", "notes", "remarks"))
+                    if c == 5:                                           # valve69: Body Type — Ball blue · Butterfly purple, merged
+                        style(ws.cell(r, c), ("b", x.get("body") or "") + edge)
+                        continue
+                    red = c < last and c >= F0 and FIELDS[c - F0][0] in dif
+                    wrap = c in (7, last) or (c >= F0 and c < last and FIELDS[c - F0][0] in ("location", "notes", "remarks"))
                     style(ws.cell(r, c), ("c", red, kind == "최종" and c == 3, gone, gone and c == 4, row_fill, wrap) + edge)
                 for c, v in ((last + 1, x["final"]), (last + 2, x["tag"])):   # valve62: a filter by status · tag keeps the whole item
                     style(ws.cell(r, c, v), ("c", False, False, False, False, "", False) + edge)
@@ -368,15 +384,15 @@ def compare_workbook(docs: list[dict], marks: dict | None = None) -> bytes:
                     ws.row_dimensions[r].height = 15 * max(1, min(4, len(reason) // 40 + 1))
                 r += 1
             if b > a:
-                for c in (1, 2):
+                for c in (1, 2, 5):
                     ws.merge_cells(start_row=a, end_row=b, start_column=c, end_column=c)
             if x["final"] == F_DEL:
                 ws.cell(b, last, "No. 없음 = 삭제 (이전 Rev. 번호 자리는 비워 둠)")
-        widths = {1: 5, 2: 12, 3: 11, 4: 14, 5: 12, 6: 26, 7: 20, 8: 9, 9: 6}
+        widths = {1: 5, 2: 12, 3: 11, 4: 14, 5: 10, 6: 12, 7: 26, 8: 20, 9: 9, 10: 6}
         for c in range(1, last + 1):
-            k = FIELDS[c - 10][0] if 10 <= c < last else None
+            k = FIELDS[c - F0][0] if F0 <= c < last else None
             ws.column_dimensions[get_column_letter(c)].width = widths.get(c, 30 if k in ("location", "notes", "remarks") else 18 if k in ("line_no", "pid_no") else 28 if c == last else 10)
-        ws.freeze_panes = "J5"
+        ws.freeze_panes = "K5"
         for c in (last + 1, last + 2):
             ws.column_dimensions[get_column_letter(c)].width = 16
         ws.auto_filter.ref = f"A4:{get_column_letter(last + 2)}{max(5, r - 1)}"

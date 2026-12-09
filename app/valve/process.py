@@ -98,11 +98,12 @@ def read_page(page, page_no: int) -> dict | None:
         return None
     lines = extract._lines(words)
     unit_i = next((i for i, ln in enumerate(lines) if sum(1 for w in ln if w[4].lower() in _UNIT_WORDS) >= 4), None)
-    sr_i = next((i for i, ln in enumerate(lines) if any(w[4] == "Sr" for w in ln) and any(w[4].startswith("Tag") for w in ln)), None)
+    SR = lambda w: w[4].rstrip(".").lower() == "sr"                     # noqa: E731 — 'Sr' · 'Sr.' · 'SR' (valve69: 'Sr. No.' of a Brownfield PDS)
+    sr_i = next((i for i, ln in enumerate(lines) if any(SR(w) for w in ln) and any(w[4].startswith("Tag") for w in ln)), None)
     if sr_i is None:
         # valve67 (실 PDS Rev.0, 2026-12-09): 'Sr' sits a hair above 'Tag Number' on some sheets, so the two fall on neighbouring
         # text lines — the header is then the 'Tag' line right under the 'Sr' line (a few points apart)
-        sr_i = next((i for i in range(1, len(lines)) if any(w[4].startswith("Tag") for w in lines[i]) and any(w[4] == "Sr" for w in lines[i - 1])
+        sr_i = next((i for i in range(1, len(lines)) if any(w[4].startswith("Tag") for w in lines[i]) and any(SR(w) for w in lines[i - 1])
                      and abs(min(w[1] for w in lines[i]) - min(w[1] for w in lines[i - 1])) < 8), None)
     if unit_i is None or sr_i is None:
         return None
@@ -118,10 +119,12 @@ def read_page(page, page_no: int) -> dict | None:
     if not any(c["key"] == "tag" for c in cols):
         return None
     tag_i = next(i for i, c in enumerate(cols) if c["key"] == "tag")
+    # valve69: the row number is the 'Sr' column — not always the first one ('Rev · Sr no. · Tag Number' on a Brownfield PDS)
+    sr_c = next((i for i, c in enumerate(cols[:tag_i]) if re.match(r"^sr\b", c["label"].lower())), 0)
     rows, body = [], lines[unit_i + 1:]
     cur = None
     for ln in body:
-        first = " ".join(w[4] for w in _cell(ln, cols[0]["x0"], cols[0]["x1"]))
+        first = " ".join(w[4] for w in _cell(ln, cols[sr_c]["x0"], cols[sr_c]["x1"]))
         tag_words = _cell(ln, cols[tag_i]["x0"], cols[tag_i]["x1"])
         if first.strip().isdigit() and tag_words:                       # a new tag row
             cur = {"sr": int(first), "tag": "", "page": page_no, "values": {}, "y0": min(w[1] for w in ln), "y1": max(w[3] for w in ln)}
@@ -220,7 +223,7 @@ def scan(path: str) -> dict:
     return {"v": 1, "tag_pages": tag_pages, "zone_by_page": zones}
 
 
-READER_V = 6          # valve43: rules drawn cell by cell · rows split by their rules — older reads are read again
+READER_V = 7          # valve43: rules drawn cell by cell · rows split by their rules — older reads are read again
                       # valve59: + "missing" (a reviewer's '<tag> is missing' in the text or a comment box)
 
 
