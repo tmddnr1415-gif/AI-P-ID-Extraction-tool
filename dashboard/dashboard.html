@@ -2275,6 +2275,14 @@ body.mm-noanno #mmNotes > :not(.tb),body.mm-noanno #mmInk,body.mm-noanno #mmInkH
 #oc.flow.m-unit .oc-cv{position:absolute!important;left:0;top:0;width:max-content!important;margin:0!important;will-change:transform}
 #oc.flow.m-unit .oc-cv.anim{transition:transform .22s ease-out}#oc.flow.m-unit .oc-us{flex-wrap:nowrap!important}#oc.flow.m-unit .oc-cv *{user-select:none}
 #oc .oc-p.big .oc-gstar{right:-6px;bottom:-5px;width:26px;height:26px;font-size:15px;line-height:26px;z-index:4;box-shadow:0 0 0 2px #fff,0 2px 6px rgba(0,0,0,.35)}   /* v18.83 사용자 지시 '그룹장 카드에는 별 표기' */
+/* v18.84 프로필 창 연도별 진행 · 종결 표 */
+.igyr{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 4px;border:1px solid var(--line,#e3e8f0);border-radius:12px;padding:8px 12px;background:var(--card,#fff)}
+.igyt{font-size:13px;margin-right:4px}.igyn{font-size:11.5px;margin-left:auto}
+.igyc{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line,#dfe5ee);border-radius:999px;background:var(--card,#fff);padding:4px 12px;font:inherit;font-size:12.5px;cursor:pointer}
+.igyc i{font-style:normal;font-weight:700;border-radius:999px;padding:0 7px;font-size:11.5px}.igyc i.r{color:#1d4ed8;background:#eaf1ff}.igyc i.d{color:#475569;background:#eef1f6}
+.igyc:hover{border-color:#94a3b8}.igyc.on{background:#1739d6;border-color:#1739d6;color:#fff}.igyc.on i.r{background:#fff}.igyc.on i.d{background:#dbe3f1}
+.igyinc{display:inline-flex;gap:5px;align-items:center;font-size:12.5px;font-weight:600;border:1px dashed #94a3b8;border-radius:999px;padding:3px 10px;cursor:pointer;margin-left:6px}.igyinc.on{border-style:solid;border-color:#475569;background:#eef1f6}
+.igst.dn{background:#e2e8f0;color:#475569}
 #oc .oc-iecbtn.on{background:#ea7a1e;border-color:#ea7a1e;color:#fff}#oc .oc-iecbtn b{margin-left:2px}
 /* v18.76 트리 상위(구분) · 하위(업무) 표식 뚜렷하게: 상위 = 색 네모 · 굵은 글자 · 바탕 띠 · 건수 배지 / 하위 = 들여쓰기 · 세로 안내선 + 가지선 */
 #oc .owt-h{flex-wrap:wrap}#oc .owt-h small{flex-basis:100%;font-size:11px;color:#8e8e93;margin-top:2px}
@@ -3113,7 +3121,7 @@ function recLabel(key, f) {
  * ===================================================================== */
 let root = null;
 /* 서버 모드: http(s):// 로 접속하면 server.py 의 REST API 사용 (폴더 선택 불필요). file:// 로 열면 폴더 모드 */
-const APP_VERSION = '2026-12-29.5';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
+const APP_VERSION = '2026-12-29.6';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
 const SERVER_URL = 'http://localhost:8080';
 // 부서원 PC 사본(file://)이 접속을 시도할 서버 — 서버가 배포 파일을 만들 때 'PC 이름 주소, IP 주소' 순으로 자동 기록함
 const DEFAULT_SERVERS = ['http://ASEUNGWOOK-B01:8080', 'http://65.3.30.234:8080'];
@@ -14539,16 +14547,30 @@ function personItems(name) {
 }
 const IGP = { name:'', tab:'' };
 function openProfile(name, tab) {
-  const pr = profOf(name), mine = pr && AUTH && pr.id === AUTH.id, items = personItems(name), cats = IG_CATS();
-  const open = c => (items[c.k] || []).filter(x => !x.it || x.it.cls !== 'done').length;
-  const same = IGP.name === name; IGP.name = name;                // 같은 사람을 다시 열면 보던 탭 · 아니면 내용이 있는 첫 탭
+  const pr = profOf(name), mine = pr && AUTH && pr.id === AUTH.id, all = personItems(name), cats = IG_CATS();
+  /* v18.84 메일 6번 "프로필 창에서 연도별 종결/진행": 종결된 수행 · 입찰 PJT 도 넣고, 연도표(연도 × 진행 · 종결)를 눌러 거름.
+     연도 = 업무 시작일(없으면 종료일 · 발표일) · PJT 는 행 등록 연도 / 종결 = 업무 '완료' · PJT '종결' */
+  ['perform', 'bid'].forEach(k => all[k] = [...(all[k] || []), ...(DB.recs[k] || []).filter(r => !isLive(r) && hasName(r.fields['담당자'], name)).map(r => ({ k, r }))]);
+  const igDone = x => x.it ? x.it.cls === 'done' : !isLive(x.r);
+  const igYear = x => (x.it && (isoD(x.r.fields['시작일']) || isoD(x.r.fields['종료일']) || isoD(x.r.fields['발표일']))) || String(x.r.meta?.createdAt || '').slice(0, 4) || '';
+  const same = IGP.name === name; IGP.name = name; if (!same) IGP.y = '';
+  const igOk = x => (!IGP.y || igYear(x).slice(0, 4) === IGP.y) && (IGP.inc || !igDone(x));   /* 사용자 지시: 연도를 누르면 그 해 진행 중인 것만 · [종결까지 포함] 을 켜면 종결도 */
+  const items = Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.filter(igOk)]));
+  const open = c => (all[c.k] || []).filter(x => !igDone(x)).length;
+  const yrTbl = (() => { const xs = cats.flatMap(c => all[c.k] || []), m = new Map();
+    xs.forEach(x => { const y = igYear(x).slice(0, 4) || '연도 없음', o = m.get(y) || { r:0, d:0 }; igDone(x) ? o.d++ : o.r++; m.set(y, o); });
+    const ys = [...m.keys()].sort((a, b) => b.localeCompare(a)), tr = xs.filter(x => !igDone(x)).length;
+    const chip = (y, l, r, d) => `<button class="igyc ${IGP.y === y ? 'on' : ''}" data-igy="${esc(y)}"><b>${esc(l)}</b><i class="r">진행 ${r}</i>${IGP.inc ? `<i class="d">종결 ${d}</i>` : ''}</button>`;
+    return `<div class="igyr"><b class="igyt">📅 연도</b>${chip('', '전체', tr, xs.length - tr)}${ys.map(y => chip(y, y, m.get(y).r, m.get(y).d)).join('')}
+      <label class="igyinc ${IGP.inc ? 'on' : ''}"><input type="checkbox" data-iginc ${IGP.inc ? 'checked' : ''}> 종결까지 포함</label>
+      <span class="muted igyn">${IGP.y ? esc(IGP.y) + '년 · ' : ''}${IGP.inc ? '진행 + 종결' : '진행 중인 것만'}</span></div>`; })();                // 같은 사람을 다시 열면 보던 탭 · 아니면 내용이 있는 첫 탭
   IGP.tab = tab || (same && IGP.tab) || (cats.find(c => (items[c.k] || []).length) || cats[0]).k;
   const unit = (DB.recs.unit || []).filter(r => parseMembers(r.fields['구성원']).some(m => normName(m.name) === normName(name)) || parseMembers(r.fields['그룹장']).some(m => normName(m.name) === normName(name)))
     .sort((a, b) => String(b.fields['연도'] || '').localeCompare(String(a.fields['연도'] || '')))[0];
   const title = unit ? (parseMembers(unit.fields['그룹장']).some(m => normName(m.name) === normName(name)) ? '그룹장' : (parseMembers(unit.fields['구성원']).find(m => normName(m.name) === normName(name))?.title || '')) : '';
   const av = pr?.photo ? `<img src="${esc(pr.photo)}" alt="">` : `<b style="background:${avColor(name)}">${esc(name.slice(0, 1))}</b>`;
   const card = x => {
-    if (!x.it) { const f = x.r.fields, d = isUpdated(x.r) ? ['ok', '✍ 금주 작성'] : isChecked(x.r) ? ['nc', '✓ 변경 없음'] : ['no', '미작성'];
+    if (!x.it) { const f = x.r.fields, d = !isLive(x.r) ? ['dn', '■ 종결'] : isUpdated(x.r) ? ['ok', '✍ 금주 작성'] : isChecked(x.r) ? ['nc', '✓ 변경 없음'] : ['no', '미작성'];
       return `<button class="igc" style="--c:${x.k === 'bid' ? PJ_COL.bid : PJ_COL.perform}" data-igo="${esc(x.k)}|${esc(x.r.id)}"><span class="igc-t">${esc(flat(f['PJT명']) || '(PJT명 없음)')}</span>
         <span class="igc-m"><span class="igst ${d[0]}">${d[1]}</span> ${esc(cell1(f['사업군']) || '')}</span><span class="igc-b">${esc(brief(f['업무 현황'], 3, 120) || '업무 현황 없음')}</span></button>`; }
     const f = x.r.fields, w = x.it.w || {};
@@ -14567,6 +14589,7 @@ function openProfile(name, tab) {
           <div class="igs">${cats.map(c => `<button data-igt="${esc(c.k)}"><b>${(items[c.k] || []).length}</b>${esc(c.l)}</button>`).join('')}</div>
           <div class="igd">${esc(pr?.duty || '담당 업무 미입력')}${pr?.phone ? ` · ☎ <a href="tel:${esc(pr.phone)}">${esc(pr.phone)}</a>` : ''}</div></div></div>
       ${gpos ? `<div class="tm-week"><b>THIS WEEK · 이번 주 할 일 ${openAll}건</b><span>마감 ${esc(weekLabel(curWeek()).slice(-5, -1).replace(/(\d\d)(\d\d)/, '$1/$2'))}(수) 11:59 — 아래 동그라미 · 탭을 누르면 목록</span></div>` : ''}
+      ${yrTbl}
       <div class="ighl">${cats.map(c => `<button class="ighc ${IGP.tab === c.k ? 'on' : ''}" data-igt="${esc(c.k)}" style="--c:${c.color}"><span class="igr ${open(c) ? 'live' : ''}"><span>${c.icon}</span></span><b>${esc(c.l)}</b><small>${open(c)} 진행</small></button>`).join('')}</div>
       <div class="igtabs">${cats.map(c => `<button class="${IGP.tab === c.k ? 'on' : ''}" data-igt="${esc(c.k)}">${c.icon} ${esc(c.l)} <small>${(items[c.k] || []).length}</small></button>`).join('')}</div>
       ${TASK_VIS.includes(IGP.tab) ? `<div class="igtl"><span class="muted">이 탭의 업무는 <b>통합 업무</b> 메뉴와 같은 자료입니다 — 여기서 추가 · 고치면 통합 업무에도 그대로 보입니다.</span><button class="btn sm" data-igtask>🚀 통합 업무에서 보기 (${esc(name)} · ${esc(cur.l)})</button></div>` : ''}
@@ -14577,6 +14600,7 @@ function openProfile(name, tab) {
     if (e.target.closest('[data-close]')) return dlg.close();
     if (e.target.closest('[data-myprof]')) return openMyInfo();
     const t = e.target.closest('[data-igt]'); if (t) return openProfile(name, t.dataset.igt);
+    const ic = e.target.closest('[data-iginc]'); const yb = e.target.closest('[data-igy]'); if (yb || ic) { if (ic) IGP.inc = ic.checked; else IGP.y = yb.dataset.igy; const sc = dlg.querySelector('.db')?.scrollTop || 0; openProfile(name, IGP.tab); const d2 = dlg.querySelector('.db'); if (d2) d2.scrollTop = sc; return; }   /* v18.84 */
     const a = e.target.closest('[data-igadd]'); if (a) { const ty = a.dataset.igadd;   // 같은 통합 업무 자료에 행이 생김 → To Do · 기술공유 · 그룹장 요청은 통합 업무 메뉴에도 바로 보임
       return openEdit('task', null, { preset:{ 유형:ty, 담당자:name }, after:() => { openProfile(name, ty);
         toast(TASK_HIDE.has(ty) ? `✅ ${ty} 등록 — 유닛분장 부서원 화면에서 봅니다` : `✅ ${ty} 등록 — 통합 업무 메뉴(${ty} 맨 위)에도 등록되었습니다`); } }); }

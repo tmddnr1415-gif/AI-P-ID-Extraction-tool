@@ -3050,3 +3050,10 @@ C:\Users\SAMSUNG\Desktop\Claude\                         ← 개발 폴더 (여�
   - 그룹장 카드: 헤드셋 아바타에 금색 ★.
 - 바뀐 곳: dashboard.html `orgHtml`(shownU · pmoN · 도구 줄 단추 · 범례) · `isPmo` · `ocFlow`(unit 제외) · `ocFit`(위 여백 · OC.zMin) · `ocZoom`(최소 배율) · `orgBind`(맞춤 · ResizeObserver · 휠 배율) · 클릭 처리 `data-unitf` · `data-iecon` · 단추 확대 애니메이션 · CSS `#oc.flow.rd.bg-pat.m-unit` · `#oc.flow.m-unit .oc-cv` · `.oc-gstar`
 - 확인한 것: 시험 서버(가짜 자료, PMO 1명)에서 전체 · 본사 · 상세보기, 마우스 Ctrl+휠 · 휠 · Shift+휠 · 끌기 · 축소 한계 · 전체 보기를 IEC 숨김/펼침 모두, 페이지 오류 없음 / 회사에서 확인할 것: 회사 화면 크기에서 처음에 전체가 보이는지, PMO 표기 방식이 맞는지
+
+### 2026-12-29 (APP_VERSION 2026-12-29.6 / SERVER_VERSION 그대로) — v18.84
+- 무엇을: 메일 6번 "프로필 창에서 연도별 종결/진행" + 사용자 지시 "누르면 해당 년도 기준 수행중인 것만, 종결까지 포함을 누르면 종결 포함". 부서원 프로필 창 머리 아래에 **📅 연도 [전체] [2026] [2025] … ☐ 종결까지 포함** 줄. 연도를 누르면 그 해 진행 중인 것만 카드 · 탭 건수에, '종결까지 포함' 을 켜면 종결도(단추에 '종결 N'). 처음 = 전체 연도 · 진행 중만. 종결된 수행 · 입찰 PJT 도 프로필에 나오고 카드에 '■ 종결'.
+  - 연도 = 업무 시작일(없으면 종료일 · 발표일), PJT 는 행 등록 연도(PJT 표에 날짜 칸이 없음). 종결 = 업무 '완료' · PJT 종결 여부 '종결'.
+  - 동그라미 'N 진행' 과 이번 주 할 일은 거르기와 무관. '종결까지 포함' 은 다른 사람 프로필에도 유지, 연도는 사람을 바꾸면 전체.
+- 바뀐 곳: dashboard.html `openProfile`(all · igDone · igYear · igOk · yrTbl · data-igy · data-iginc) · CSS `.igyr` `.igyc` `.igyinc` `.igst.dn`
+- 확인한 것: 시험 서버(가짜 자료, 2024·2025 종결 PJT)에서 연도 · 종결까지 포함 클릭, 오류 없음 / 회사에서 확인할 것: 실제 부서원(예: 최진광) 연도별 건수가 맞는지
