@@ -369,6 +369,8 @@ ul.recent li:last-child{border:0}
 .wtypes{display:flex;gap:8px;flex-wrap:wrap}
 .wtc{border:0;border-radius:12px;padding:8px 14px;background:rgba(255,255,255,.12);color:#fff;font-size:13px}
 .wtc b{margin-left:4px;font-size:15px}
+.wtc3 .w3{display:inline-flex;gap:4px;margin-left:8px;vertical-align:1px}.wtc3 .w3 i{font-style:normal;font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;background:rgba(255,255,255,.18)}
+.wtc3.on .w3 .w3r{background:#e7f0ff;color:#1d5fd0}.wtc3.on .w3 .w3d{background:#e6f6ec;color:#16803c}.wtc3.on .w3 .w3a{background:#f1f2f6;color:#555b6e}   /* v18.81 진행 · 종결 · 누적 */
 .wtc.on{background:#fff;color:var(--c,#3b3fd8);font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .wkpis{display:grid;grid-template-columns:1.4fr repeat(6,1fr);gap:12px;margin-bottom:16px}
 .wk{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid var(--line);border-radius:14px;background:#fff;padding:12px 14px;text-align:left;box-shadow:var(--shadow);transition:transform .12s,box-shadow .12s;overflow:hidden}
@@ -3103,7 +3105,7 @@ function recLabel(key, f) {
  * ===================================================================== */
 let root = null;
 /* 서버 모드: http(s):// 로 접속하면 server.py 의 REST API 사용 (폴더 선택 불필요). file:// 로 열면 폴더 모드 */
-const APP_VERSION = '2026-12-29.2';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
+const APP_VERSION = '2026-12-29.3';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
 const SERVER_URL = 'http://localhost:8080';
 // 부서원 PC 사본(file://)이 접속을 시도할 서버 — 서버가 배포 파일을 만들 때 'PC 이름 주소, IP 주소' 순으로 자동 기록함
 const DEFAULT_SERVERS = ['http://ASEUNGWOOK-B01:8080', 'http://65.3.30.234:8080'];
@@ -13621,7 +13623,11 @@ function taskHero(s) {
   return `<div id="taskhero">
     <section class="whero task-hero"><div class="wh-top"><div><h2>🚀 통합 업무</h2><p>To Do List · 기술공유 · 그룹장 요청 사항 (최신 등록이 맨 위) · <b>일반업무 · 표준화 담당은 유닛분장 → 부서원을 누르면</b> — 각자 맡은 업무의 <b>유형</b>을 고르면 유형별로 정리됩니다. 아래 표는 수행·입찰 PJT 처럼 셀 편집 · 행 추가 · 열 추가가 됩니다.</p></div></div>
       ${yearTabs(st.year, years, add ? '<button class="btn wadd" data-wadd>＋ 업무 추가</button>' : '')}
-      <div class="wtypes"><button class="wtc ${!st.f['유형'] ? 'on' : ''}" data-tf="">전체 <b>${inY.length}</b></button>${TASK_VIS.map(t => `<button class="wtc ${st.f['유형'] === t ? 'on' : ''}" data-tf="${esc(t)}">${TT[t].icon} ${esc(t)} <b>${inY.filter(i => normType(i.f['유형']) === t).length}</b></button>`).join('')}</div>
+      <div class="wtypes">${(() => {   /* v18.81 메일 3번: 진행 / 종결 나눠 보이고, 처음부터 쌓인 누적(전체 연도)도 함께 */
+        const ofT = (xs, t) => t ? xs.filter(i => normType(i.f['유형']) === t) : xs, dn = i => i.cls === 'done';
+        const chip = (t, lab) => { const a = ofT(inY, t), all = ofT(items, t), e = a.filter(dn).length;
+          return `<button class="wtc wtc3 ${(st.f['유형'] || '') === t ? 'on' : ''}" data-tf="${esc(t)}" title="${esc(ylab)} · 진행 ${a.length - e} · 종결 ${e} / 누적(전체 연도) ${all.length}건 (진행 ${all.length - all.filter(dn).length} · 종결 ${all.filter(dn).length})">${lab} <b>${a.length}</b><span class="w3"><i class="w3r">진행 ${a.length - e}</i><i class="w3d">종결 ${e}</i>${st.year ? `<i class="w3a">누적 ${all.length}</i>` : ''}</span></button>`; };
+        return chip('', '전체') + TASK_VIS.map(t => chip(t, `${TT[t].icon} ${esc(t)}`)).join(''); })()}</div>
     </section>
     ${(() => { const old = getRecs('task').filter(r => TYPE_ALIAS[r.fields['유형']]); return old.length && add ? `<div class="al-warn">🔤 예전 유형 이름으로 저장된 업무 <b>${old.length}건</b> (과제 → 일반업무, 지시사항 및 Action List → 그룹장 요청 사항). 화면에서는 이미 새 이름으로 묶어 보여 줍니다. <button class="btn sm pri" data-wrename>저장된 값도 새 이름으로 바꾸기</button></div>` : ''; })()}
     ${(() => { const rc = add ? reclassList() : []; return rc.length ? `<div class="al-warn">🔀 예전 가져오기에서 한꺼번에 들어간 업무 <b>${rc.length}건</b>을 엑셀 시트 구분대로 다시 나눌 수 있습니다 (To do list → To Do List, ITEM PO·MDL → 표준화 담당, 지시사항·Action List → 그룹장 요청 사항). <button class="btn sm pri" data-wreclass>유형 다시 나누기</button></div>` : ''; })()}
