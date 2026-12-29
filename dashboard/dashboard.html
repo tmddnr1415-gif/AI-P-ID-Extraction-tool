@@ -3103,7 +3103,7 @@ function recLabel(key, f) {
  * ===================================================================== */
 let root = null;
 /* 서버 모드: http(s):// 로 접속하면 server.py 의 REST API 사용 (폴더 선택 불필요). file:// 로 열면 폴더 모드 */
-const APP_VERSION = '2026-12-05.1';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
+const APP_VERSION = '2026-12-29.1';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
 const SERVER_URL = 'http://localhost:8080';
 // 부서원 PC 사본(file://)이 접속을 시도할 서버 — 서버가 배포 파일을 만들 때 'PC 이름 주소, IP 주소' 순으로 자동 기록함
 const DEFAULT_SERVERS = ['http://ASEUNGWOOK-B01:8080', 'http://65.3.30.234:8080'];
@@ -12801,7 +12801,7 @@ new ResizeObserver(() => placePlaza()).observe(document.body);
 /* =====================================================================
  *  시트 화면
  * ===================================================================== */
-function fstate(key) { return FS[key] || (FS[key] = { f:{}, owner:'', mine:false, q:'', done:'', closed:'', upd:'', kw:'', wst:'', year:undefined, view:'org' }); }
+function fstate(key) { return FS[key] || (FS[key] = { f:{}, owner:'', mine:false, q:'', done:'', closed:key === 'perform' || key === 'bid' ? 'live' : '',   /* v18.79 수행 · 입찰 PJT 보드 = 처음엔 진행 중만 */ upd:'', kw:'', wst:'', year:undefined, view:'org' }); }
 /* 연도 탭: 주간회의 전달사항(일자) · 유닛분장(연도). 처음엔 가장 최근 연도, '전체' 선택 가능 */
 const YEAR_OF = { task:r => (isoD(r.fields['시작일']) || isoD(r.fields['종료일'])).slice(0, 4), notice:r => String(r.fields['일자'] || '').slice(0, 4), unit:r => String(r.fields['연도'] || '').trim().slice(0, 4) };
 const yearsOf = s => [...new Set(getRecs(s.key).map(YEAR_OF[s.key]).filter(y => /^\d{4}$/.test(y)))].sort().reverse();
@@ -13009,7 +13009,8 @@ function renderSheet(c, s) {
   const hero = $('#pjhero'); if (hero) hero.onclick = e => {   // 현황판 카드·칩·막대 → 아래 표 필터
     const t = e.target.closest('[data-pjf]'); if (!t) return;
     const [k, v] = t.dataset.pjf.split('|');
-    if (k === 'all') Object.assign(st, { closed:'', upd:'', owner:'', kw:'' }, { f:{ ...st.f, 사업군:'' } });
+    if (k === 'all') Object.assign(st, { closed:s.key === 'perform' || s.key === 'bid' ? 'live' : '', upd:'', owner:'', kw:'' }, { f:{ ...st.f, 사업군:'' } });
+    else if (k === 'closed' && (s.key === 'perform' || s.key === 'bid')) st.closed = st.closed === v ? 'live' : v;   /* v18.79 수행 · 입찰: 종결을 다시 누르면 진행 중으로 */
     else if (k === 'kw') { st.kw = st.kw === v ? '' : v; st.f['사업군'] = ''; }
     else if (k === 'owner') st.owner = st.owner === v ? '' : v;
     else if (k === 'pfold') st.pfold = !(st.pfold !== false);
@@ -13491,9 +13492,10 @@ const avHtml = name => { const pr = profOf(name); return pr?.photo ? `<img src="
 function pjHero(s) {
   const st = fstate(s.key), recs = getRecs(s.key), live = recs.filter(isLive), closed = recs.length - live.length;
   const upd = live.filter(isDone).length, rate = live.length ? Math.round(upd / live.length * 100) : 0;
-  const bid = s.key === 'bid', on = (k, v) => st[k] === v ? 'on' : '';
+  const bid = s.key === 'bid', on = (k, v) => st[k] === v ? 'on' : '', lo = s.key === 'perform' || bid;   /* v18.79 lo = 수행 · 입찰 PJT 보드는 진행 중 현황만 */
   const biz = new Map(); recs.forEach(r => { const ts = bizGrp(r.fields['사업군']); (ts.length ? ts : ['(미분류)']).forEach(g => { const o = biz.get(g) || biz.set(g, { live:0, end:0, rs:[] }).get(g); isLive(r) ? o.live++ : o.end++; o.rs.push(r); }); });
   const bizTip = (g, o) => tipHtml(`${g} · 진행 ${o.live}${o.end ? ` · 종결 ${o.end}` : ''}`, [...(g === BIZ_LH ? [lhLine(o.rs)] : []), ...o.rs.map(r => `${esc(flat(r.fields['PJT명']) || '-')}${isLive(r) ? '' : ' <span class="tm">(종결)</span>'}${g === BIZ_LH ? ` <span class="tm">· ${esc(lhKind(r.fields['사업군']))}</span>` : ''}`)], 16);
+  if (lo) biz.forEach((o, g) => { o.end = 0; o.rs = o.rs.filter(isLive); if (!o.live) biz.delete(g); });
   const bizs = [...biz].sort((a, b) => (b[1].live + b[1].end) - (a[1].live + a[1].end)), bmx = Math.max(1, ...bizs.map(([, o]) => o.live + o.end));
   // 부서원별: 담당자 칸에 그 이름이 '들어 있는' 진행 PJT 수 (부서원 명단 + 명단에 없는 담당자 이름)
   // 수행 = 영문 이름(IEC)은 세지 않음 · 입찰 = IEC 인원(영문 이름)도 셈
@@ -13508,7 +13510,7 @@ function pjHero(s) {
   return `<div id="pjhero" class="pjhero">
     <section class="whero pj-${s.key}">
       <div class="wh-top"><div><h2>${bid ? '📈 입찰 PJT 보드' : '🏗 수행 PJT 보드'}</h2><p>${bid ? '입찰 진행 현황과 담당자별 PJT 를 한눈에 — 아래 표는 엑셀 형태 그대로 편집합니다.' : '수행 중인 PJT 와 담당자별 현황을 한눈에 — 아래 표는 엑셀 형태 그대로 편집합니다.'}</p></div></div>
-      <div class="wtypes"><button class="wtc ${!st.kw && !st.f['사업군'] && !st.closed && !st.upd && !st.owner ? 'on' : ''}" data-pjf="all|">전체 <b>${recs.length}</b></button>${bizs.map(([g, o]) => `<button class="wtc ${st.kw === g ? 'on' : ''}" data-pjf="kw|${esc(g)}" data-tip="${esc(bizTip(g, o))}">${esc(g)} <b>${o.live + o.end}</b></button>`).join('')}</div>
+      <div class="wtypes"><button class="wtc ${!st.kw && !st.f['사업군'] && (lo ? st.closed === 'live' : !st.closed) && !st.upd && !st.owner ? 'on' : ''}" data-pjf="all|">${lo ? '진행 중' : '전체'} <b>${lo ? live.length : recs.length}</b></button>${bizs.map(([g, o]) => `<button class="wtc ${st.kw === g ? 'on' : ''}" data-pjf="kw|${esc(g)}" data-tip="${esc(bizTip(g, o))}">${esc(g)} <b>${o.live + o.end}</b></button>`).join('')}</div>
     </section>
     <div class="wkpis pjkpis">
       <div class="wk wk-main ${bid ? 'pjm-bid' : ''}"><span class="wkl">금주 업데이트율 (진행 PJT)</span><span class="wkr">${ring}<span class="wkv">${rate}<small>%</small></span></span><span class="wks">진행 ${live.length}건 중 ${upd}건 작성</span></div>
@@ -13516,9 +13518,9 @@ function pjHero(s) {
       ${kpi('upd', 'upd', '금주 업데이트', upd, '마감 이후 작성', '✍', 'wk-done')}${kpi('upd', 'not', '미업데이트', live.length - upd, '이번 주 작성 필요', '⏰', 'wk-soon')}
     </div>
     <div class="wgrid pjgrid">
-      <section class="card"><h2>🏷 사업군별 PJT <span class="muted">· 진행 / 종결 · 누르면 그 단어가 들어간 PJT 만</span></h2>
+      <section class="card"><h2>🏷 사업군별 PJT <span class="muted">· ${lo ? '진행 중' : '진행 / 종결'} · 누르면 그 단어가 들어간 PJT 만</span></h2>
         ${bizs.map(([g, o]) => `<button class="ppr ${st.kw === g ? 'on' : ''}" data-pjf="kw|${esc(g)}" data-tip="${esc(bizTip(g, o))}"><span class="ppn">${esc(g)}</span><span class="pbar"><span class="pl ${bid ? 'bid' : ''}" style="width:${o.live / bmx * 100}%"></span><span class="pe" style="width:${o.end / bmx * 100}%"></span></span><span class="ppv">${o.live}${o.end ? `<small> +종결 ${o.end}</small>` : ''}</span></button>`).join('') || '<div class="empty">PJT 가 없습니다</div>'}
-        <div class="wleg"><span><i class="${bid ? 'ws-soon' : 'ws-run'}"></i>진행</span><span><i style="background:#c3c8d6"></i>종결</span></div></section>
+        <div class="wleg"><span><i class="${bid ? 'ws-soon' : 'ws-run'}"></i>진행</span>${lo ? '' : '<span><i style="background:#c3c8d6"></i>종결</span>'}</div></section>
       <section class="card"><h2>👥 부서원별 진행 PJT <span class="muted">· 전체 ${own.length}명 · 담당자 칸에 이름이 있는 PJT 수 · 마우스 = 미리보기 · 누르면 그 사람 PJT 만 · ${bid ? 'IEC 인원(영문 이름) 포함' : 'IEC 인원(영문 이름)은 세지 않음'}</span>${own.length > PJ_FOLD_N ? `<button class="btn sm pfold" data-pjf="pfold|">${ofold ? `▼ 나머지 ${own.length - oshown.length}명 펼치기` : '▲ 접기'}</button>` : ''}</h2>
         ${oshown.map(([p, n]) => `<button class="ppr pp2 ${st.owner === p ? 'on' : ''}" data-pjf="owner|${esc(p)}" data-tip="${esc(ownTip(p))}"><span class="wav">${avHtml(p)}</span><span class="ppn">${esc(p)}${isIec(p) ? '<small class="iectag">IEC</small>' : ''}</span><span class="pbar"><span class="pl ${bid ? 'bid' : ''}" style="width:${n / omx * 100}%"></span></span><span class="ppv">${n}</span></button>`).join('') || '<div class="empty">진행 중인 PJT 가 없습니다</div>'}${ofold ? `<button class="pfmore" data-pjf="pfold|">▼ ${own.length - oshown.length}명 더 보기</button>` : ''}</section>
     </div></div>`;

@@ -3018,3 +3018,10 @@ C:\Users\SAMSUNG\Desktop\Claude\                         ← 개발 폴더 (여�
 - v18.78 무엇을: 실행 프로젝트 › CO2 PJT › **PDS 분석** 메뉴(route `pdsv`). 왜: 사용자 지시 "둘 다 반영해" (오케스트레이터가 전한 "대시보드 메뉴에 PDS 분석 넣어서 zip 만들어줘"를 이 창에서 확인). 세션 6 valve46(커밋 9b08cdc2)~valve61 의 PDS 분석(PDS 현황 · Tag 목록 · Rev. 비교 · 최종 검토 PR Review)을 여는 연결만
   - 바뀐 곳: dashboard.html `PID_ROUTES.pdsv`(/valve/?kind=pds, minRev 152) · `ROUTES` · `RUN_LEAVES` · `renderMenu` runTree(Datasheet 폴더 아래, Schedule 위) · `PZ_STATUS.pdsv` · `QF_MENUS`(찾기)
   - 확인한 것: 메뉴 클릭 → #pdsv, 권한 = runpjt, P&ID 서버 꺼짐 안내 정상 / 회사에서 확인할 것: P&ID 서버 hotfix152 이상에서 PDS 현황이 첫 화면으로 열리는지
+
+### 2026-12-29 (APP_VERSION 2026-12-29.1 / SERVER_VERSION 그대로) — v18.79
+- 무엇을: 수행 · 입찰 PJT 보드를 **진행 중 현황만** 보이게. 왜: 메일 "계장 대시보드 update 요망" 1번 "진행중 현황만 표기" + 사용자 지시 "입찰도 똑같이 반영해"
+  - 처음 열면 진행 상태 = 진행 중(아래 표도 진행 행만). 맨 위 첫 단추 '전체 N' → '진행 중 N', 사업군 단추 · 사업군별 막대도 진행 중만 셈(종결뿐인 사업군은 안 보임, '+종결' 회색 막대 없앰)
+  - '🏁 종결' 칸을 누르면 종결만, 다시 누르면 진행 중으로 (전체로 가지 않음). 표의 '진행 상태' 고르기에서 '전체' 도 그대로 고를 수 있음
+- 바뀐 곳: dashboard.html `fstate`(perform · bid 기본 closed='live') · `pjHero`(lo) · 현황판 클릭(`#pjhero` onclick: all · closed)
+- 확인한 것: 시험 서버(가짜 자료)에서 수행 · 입찰 화면, 종결 단추 왕복, 문법 검사 / 회사에서 확인할 것: 수행 · 입찰 보드 숫자가 진행 중 PJT 수와 맞는지
