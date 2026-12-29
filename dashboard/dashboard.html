@@ -3103,7 +3103,7 @@ function recLabel(key, f) {
  * ===================================================================== */
 let root = null;
 /* 서버 모드: http(s):// 로 접속하면 server.py 의 REST API 사용 (폴더 선택 불필요). file:// 로 열면 폴더 모드 */
-const APP_VERSION = '2026-12-29.1';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
+const APP_VERSION = '2026-12-29.2';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
 const SERVER_URL = 'http://localhost:8080';
 // 부서원 PC 사본(file://)이 접속을 시도할 서버 — 서버가 배포 파일을 만들 때 'PC 이름 주소, IP 주소' 순으로 자동 기록함
 const DEFAULT_SERVERS = ['http://ASEUNGWOOK-B01:8080', 'http://65.3.30.234:8080'];
@@ -12805,7 +12805,7 @@ function fstate(key) { return FS[key] || (FS[key] = { f:{}, owner:'', mine:false
 /* 연도 탭: 주간회의 전달사항(일자) · 유닛분장(연도). 처음엔 가장 최근 연도, '전체' 선택 가능 */
 const YEAR_OF = { task:r => (isoD(r.fields['시작일']) || isoD(r.fields['종료일'])).slice(0, 4), notice:r => String(r.fields['일자'] || '').slice(0, 4), unit:r => String(r.fields['연도'] || '').trim().slice(0, 4) };
 const yearsOf = s => [...new Set(getRecs(s.key).map(YEAR_OF[s.key]).filter(y => /^\d{4}$/.test(y)))].sort().reverse();
-function yearSel(s) { const st = fstate(s.key); if (st.year === undefined) st.year = s.key === 'task' ? '' : yearsOf(s)[0] || ''; return st.year; }
+function yearSel(s) { const st = fstate(s.key); if (st.year === undefined) st.year = s.key === 'task' ? String(new Date().getFullYear()) : yearsOf(s)[0] || ''; return st.year; }   /* v18.80 통합 업무 = 처음엔 올해 (전체 탭은 그대로) */
 const yearTabs = (cur, years, extra = '') => `<div class="ytabs" role="tablist">${['', ...years].map(y => `<button type="button" class="yt ${y === cur ? 'on' : ''}" data-year="${y}" role="tab">${y ? y + '년' : '전체'}</button>`).join('')}${extra}</div>`;
 /* 주간회의 전달사항은 최신(일자 내림차순)이 위로 · 기술공유(시트 · 통합 업무의 '기술공유' 유형)도 최신 날짜가 맨 위 (2026-10-22, 날짜 없는 행은 아래) */
 const dateDesc = (da, db) => (!da) - (!db) || (db || '').localeCompare(da || '');
@@ -13570,6 +13570,7 @@ async function workToggleClose(k, id) {                      // [🏁 종결] / 
 }
 function taskHero(s) {
   const st = fstate(s.key), ty = String(new Date().getFullYear()), add = !noEdit();
+  if (st.year === undefined) st.year = ty;   /* v18.80 처음엔 올해 */
   if (TASK_HIDE.has(st.f['유형'])) st.f['유형'] = '';      // 예전에 고른 유형이 빠진 유형이면 전체로
   const items = getRecs('task').filter(taskShown).map(r => workItem('task', r));
   const years = [...new Set([...items.map(i => i.year).filter(Boolean), '2024', '2025', ty])].sort().reverse();
