@@ -2268,6 +2268,14 @@ body.mm-noanno #mmNotes > :not(.tb),body.mm-noanno #mmInk,body.mm-noanno #mmInkH
 #oc .ow-hassel .ow-t:not(.sel){transition:opacity .15s}
 #oc.flow #ocCv{animation:ocIn .2s ease-out}@keyframes ocIn{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){#oc.flow #ocCv{animation:none}}
+/* v18.83 메일 5번 + 사용자 지시 "배경만 최초로 하고, 헤드셋 표현은 그대로": 유닛 보기 배경 = 롤 등급(💎 다이아 · ★ 골드)을 처음 넣었을 때(2026-10-13.3)의 파란 배경. 헬멧 · 헤드셋 · 카드는 그대로 */
+#oc.flow.rd.bg-pat.m-unit:not(.bg-img) .oc-view{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='90'%3E%3Ctext x='450' y='62' text-anchor='middle' font-family='Arial,sans-serif' font-size='54' font-weight='900' letter-spacing='14' fill='%23ffffff' fill-opacity='.10'%3EORGANIZATION%3C/text%3E%3C/svg%3E") center 14px/min(900px,90%) auto no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 120' preserveAspectRatio='none'%3E%3Cpath fill='%23ffffff' fill-opacity='.09' d='M0 120V80h40V56h10v24h30V40h8V26h6v14h8v40h26V64h14v-8h6v8h16V18h7V4h5v14h7v62h24V50h40v30h20V30h6V14h6v16h6v50h30V58l14-8 14 8v22h36V36h10v44h26V70h52v10h28V42h8v-8h6v8h8v38h30V58h16v22h40V20h8v60h28V62h28v18h40V54h14v26h30v40z'/%3E%3C/svg%3E") center bottom/100% 120px no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='800'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.06'%3E%3Ccircle cx='400' cy='400' r='120'/%3E%3Ccircle cx='400' cy='400' r='210'/%3E%3Ccircle cx='400' cy='400' r='300' stroke-dasharray='4 8'/%3E%3Ccircle cx='400' cy='400' r='390'/%3E%3C/g%3E%3C/svg%3E") 50% 42%/900px 900px no-repeat,radial-gradient(rgba(255,255,255,.22) 1px,transparent 1.4px) 0 0/22px 22px,repeating-linear-gradient(115deg,transparent 0 140px,rgba(255,255,255,.035) 140px 220px),radial-gradient(ellipse at 50% 38%,rgba(150,190,255,.35),transparent 45%),radial-gradient(ellipse at 15% 0%,rgba(90,140,255,.5),transparent 55%),radial-gradient(ellipse at 90% 100%,rgba(0,200,255,.3),transparent 50%),linear-gradient(160deg,#0a1f8f,#1739d6 55%,#0b2a9c)!important}
+/* v18.83 사용자 지시 '줌인 · 줌아웃 · 좌우 · 상하 · 끌기 자연스럽게, 처음엔 전체': 유닛 보기 = 자유 이동 판 (줄 바꿈 없이 한 장, 처음 = 전체가 한 화면에) */
+#oc.flow.m-unit .oc-view{overflow:hidden!important;cursor:grab!important;touch-action:none!important}#oc.flow.m-unit .oc-view.grab{cursor:grabbing!important}
+#oc.flow.m-unit .oc-cv{position:absolute!important;left:0;top:0;width:max-content!important;margin:0!important;will-change:transform}
+#oc.flow.m-unit .oc-cv.anim{transition:transform .22s ease-out}#oc.flow.m-unit .oc-us{flex-wrap:nowrap!important}#oc.flow.m-unit .oc-cv *{user-select:none}
+#oc .oc-p.big .oc-gstar{right:-6px;bottom:-5px;width:26px;height:26px;font-size:15px;line-height:26px;z-index:4;box-shadow:0 0 0 2px #fff,0 2px 6px rgba(0,0,0,.35)}   /* v18.83 사용자 지시 '그룹장 카드에는 별 표기' */
+#oc .oc-iecbtn.on{background:#ea7a1e;border-color:#ea7a1e;color:#fff}#oc .oc-iecbtn b{margin-left:2px}
 /* v18.76 트리 상위(구분) · 하위(업무) 표식 뚜렷하게: 상위 = 색 네모 · 굵은 글자 · 바탕 띠 · 건수 배지 / 하위 = 들여쓰기 · 세로 안내선 + 가지선 */
 #oc .owt-h{flex-wrap:wrap}#oc .owt-h small{flex-basis:100%;font-size:11px;color:#8e8e93;margin-top:2px}
 #oc .owt-g{margin-top:6px}
@@ -3105,7 +3113,7 @@ function recLabel(key, f) {
  * ===================================================================== */
 let root = null;
 /* 서버 모드: http(s):// 로 접속하면 server.py 의 REST API 사용 (폴더 선택 불필요). file:// 로 열면 폴더 모드 */
-const APP_VERSION = '2026-12-29.4';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
+const APP_VERSION = '2026-12-29.5';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
 const SERVER_URL = 'http://localhost:8080';
 // 부서원 PC 사본(file://)이 접속을 시도할 서버 — 서버가 배포 파일을 만들 때 'PC 이름 주소, IP 주소' 순으로 자동 기록함
 const DEFAULT_SERVERS = ['http://ASEUNGWOOK-B01:8080', 'http://65.3.30.234:8080'];
@@ -13798,6 +13806,10 @@ function orgPill(name, title, lead) {
    위 도구줄 = 전체 보기(화면에 맞춤) · 확대/축소 · 전체 화면 · 끌어서 이동(휠 = 이동, Ctrl+휠 = 확대) · 오른쪽 위 미니맵(Overview)
    오른쪽 상세 창 = 마우스 올리면 미리보기 · 누르면 고정 · [부서원 화면 열기](두 번 눌러도) · 유닛 제목 = 유닛 편집 */
 const OC = { z:1, x:0, y:0, sel:'', hov:'', fit:true, key:'', people:new Map(), info:{}, ordOn:(() => { try { return localStorage.getItem('dept-ord-off') !== '1'; } catch (_) { return true; } })() };   // 2026-11-09 삼성물산 수주현황 기본 켬
+/* v18.83 메일 5번: 유닛 보기 거르기 — 기본 = 전체(본사 유닛 모두 · PMO 포함, IEC 숨김) · [본사] = PMO 숨김 · [상세보기] = IEC 조직도까지 (이 PC 에 기억) */
+const ocLs = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } }, ocLsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+OC.unitF = ocLs('dept-oc-unitf', ''); OC.iecOn = ocLs('dept-oc-iec', '0') === '1';
+const isPmo = (m, pr) => /\bPMO\b/i.test(m.title || '') || (!m.title && /\bPMO\b/i.test(pr?.duty || ''));
 const OC_UC = ['#2b6be6', '#16a36b', '#8b5cf6', '#0ea5b7', '#e0457b', '#64748b', '#c2410c', '#64748b'];
 // 유닛 머리 띠 색 [배경, 글자, 테두리] (redesign-kit DESIGN_SPEC 1장 · 2026-11-05)
 const OC_BAND = [['#EAF1FF', '#1D4ED8', '#BFD3FF'], ['#E7F7EF', '#15803D', '#B5E5CB'], ['#F3EEFF', '#6D28D9', '#DDD0FF'], ['#E6F7F9', '#0E7490', '#B3E4EA'], ['#FDECF3', '#BE185D', '#F7C6DA'], ['#EEF1F6', '#475569', '#D5DCE6']], OC_BAND_IEC = ['#FFF1E6', '#C2410C', '#FFD2B0'];
@@ -13813,23 +13825,25 @@ function orgHtml(recs, year) {
   units.forEach((u, i) => { u.color = u.iec ? '#ea7a1e' : OC_UC[i % OC_UC.length]; u.band = u.iec ? OC_BAND_IEC : OC_BAND[i % OC_BAND.length]; u.mem.forEach(m => { if (!OC.people.has(m.name)) OC.people.set(m.name, { name:m.name, title:m.title, unit:u.name, color:u.color, duty:u.duty, ul:isUnitLead(m.title) }); }); });
   const real = units.filter(u => !u.iec), total = new Set([...heads, ...real.flatMap(u => u.mem.map(m => m.name))]).size, iecN = units.filter(u => u.iec).reduce((a, u) => a + u.mem.length, 0);
   OC.info = { total, units:real.length, iecN, prof:[...OC.people.keys()].filter(profOf).length, year };
-  const key = ocMode() + '|' + (year || '') + '|' + units.map(u => u.name + u.mem.length).join(',');
+  const key = ocMode() + '|' + (year || '') + '|' + units.map(u => u.name + u.mem.length).join(',') + '|' + OC.unitF + (OC.iecOn ? 'i' : '');
   if (OC.key !== key) { OC.key = key; OC.fit = true; if (!OC.people.has(OC.sel)) OC.sel = heads[0] || units[0]?.mem[0]?.name || ''; }
   const cnt = name => { const it = personItems(name), n = t => (it[t] || []).filter(x => !x.it || x.it.cls !== 'done').length; return { run:n('perform'), bid:n('bid'), todo:n('To Do List'), gen:n('일반업무'), std:n('표준화 담당'), req:n('그룹장 요청 사항') }; };
   const card = (name, title, color, big, gear = '') => { const c = cnt(name), pr = profOf(name);
     const tags = [c.run && `<i class="c-run">수행 ${c.run}</i>`, c.bid && `<i class="c-bid">입찰 ${c.bid}</i>`, c.todo && `<i class="c-todo">To Do ${c.todo}</i>`, c.req && `<i class="c-req">요청 ${c.req}</i>`, c.gen && `<i class="c-gen">일반 ${c.gen}</i>`, c.std && `<i class="c-gen">표준 ${c.std}</i>`].filter(Boolean).join('');
     return `<button class="oc-p ${big ? 'big' : ''} ${OC.sel === name ? 'on' : ''}" data-prof="${esc(name)}" style="--c:${color}" title="${esc(name)} — 누르면 오른쪽에 상세 · 두 번 누르면 부서원 화면">
-      <span class="oc-av ${gear || big ? 'hatted' : ''}">${avHtml(name)}${big ? OC_HEADSET : gear || (isUnitLead(title) ? '<em class="oc-star">★</em>' : '')}${bdayToday(name) ? HAT : ''}</span>
+      <span class="oc-av ${gear || big ? 'hatted' : ''}">${avHtml(name)}${big ? OC_HEADSET + '<em class="oc-star oc-gstar" title="그룹장">★</em>' : gear || (isUnitLead(title) ? '<em class="oc-star">★</em>' : '')}${bdayToday(name) ? HAT : ''}</span>
       <span class="oc-tx">${big ? `<small class="oc-lv">${esc(title || '그룹장')}</small>` : ''}<b>${esc(name)}${bdayToday(name) ? ' 🎂' : ''}</b>${big ? `<span>계장ENG그룹 · ${esc(year ? year + '년' : '')}</span>` : `<span>${esc(title || pr?.duty || '')}</span>`}${tags ? `<span class="oc-tags">${tags}</span>` : ''}</span></button>`; };
-  const unitBox = u => { const ld = u.mem[0] && isUnitLead(u.mem[0].title) ? u.mem[0] : null, rest = ld ? u.mem.slice(1) : u.mem, tm = u.iec ? null : OC_TEAM[units.filter(x => !x.iec).indexOf(u)];
+  const unitBox = u => { const ld = u.mem[0] && isUnitLead(u.mem[0].title) ? u.mem[0] : null, rest = ld ? u.mem.slice(1) : u.mem, tm = u.iec ? null : OC_TEAM[units.filter(x => !x.iec).findIndex(x => x.name === u.name)];   /* v18.83 거른 복사본도 같은 팀 */
     return `<div class="oc-u ${u.iec ? 'iec' : ''}" style="--c:${u.color};--bb:${u.band[0]};--bf:${u.band[1]};--bd:${u.band[2]}">
       <div class="oc-ucard"><div class="oc-uh" ${u.virtual ? `data-iecadd="${esc(year || ly)}" title="${noEdit() ? 'IEC 인력 구성 (기본 명단)' : '눌러서 유닛분장 표에 등록'}"` : `data-uedit="${esc(u.r.id)}" title="${esc(u.duty)}${noEdit() ? '' : ' — 눌러서 이 유닛 편집'}"`}>
         <b>${esc(u.name)}${tm ? ` <small class="oc-tside" style="--pc:${tm.col}">${tm.side === '수비' ? '🛡 수비' : '🏈 공격'}</small>` : ''}</b><span> · ${u.mem.length}명${u.iec && u.duty ? ' · ' + esc(trunc(u.duty.replace(/^IEC 인력 구성\s*·?\s*/, ''), 12)) : ''}${u.virtual && !noEdit() ? ' · <u>＋ 표에 등록</u>' : ''}</span></div>
         ${ld ? card(ld.name, ld.title + (u.duty && !u.iec ? ' · ' + trunc(u.duty, 20) : ''), u.color, false, tm ? ocGear(tm, tm.lead, tm.leadT, true) : '') : ''}</div>
       ${(() => { const cs = rest.map((m, k) => { const p = tm ? tm.pos[k % tm.pos.length] : ''; return card(m.name, m.title, u.color, false, tm ? ocGear(tm, p, OC_POSN[p] || p, false) : ''); }), h = Math.ceil(cs.length / 2);
         return cs.length > 6 ? `<div class="oc-ms2"><div class="oc-ms">${cs.slice(0, h).join('')}</div><div class="oc-ms oc-msb" style="counter-reset:ocm ${h}">${cs.slice(h).join('')}</div></div>` : `<div class="oc-ms">${cs.join('')}${u.mem.length ? '' : '<span class="oc-ghost">구성원 없음</span>'}</div>`; })()}</div>`; };   /* v18.67 사용자 사진: 7명 이상은 두 줄 */
+  const shownU = units.filter(u => !u.iec || OC.iecOn).map(u => OC.unitF === 'hq' && !u.iec ? { ...u, mem:u.mem.filter(m => !isPmo(m, profOf(m.name))) } : u);   /* v18.83 */
+  const pmoN = units.filter(u => !u.iec).reduce((a, u) => a + u.mem.filter(m => isPmo(m, profOf(m.name))).length, 0);
   OC.unitHtml = `<div class="oc-top">${heads.length ? heads.map(h => card(h, '그룹장', '#1739d6', true)).join('') : '<span class="oc-ghost">그룹장 미지정</span>'}</div>
-          <div class="oc-us">${units.map(unitBox).join('')}</div>`;
+          <div class="oc-us">${shownU.map(unitBox).join('')}</div>`;
   OC.card = card; OC.pOrder = [...heads, ...units.flatMap(u => u.mem.map(m => m.name))];
   const mode = ocMode(), inner = mode === 'proj' ? projTreeHtml() : mode === 'map' ? worldHtml() : mode === 'gen' || mode === 'task' ? ocWorkHtml(mode) : OC.unitHtml;
   const SEG = [['unit', '유닛', '<svg viewBox="0 0 20 20"><rect x="7" y="2" width="6" height="5" rx="1.2"/><rect x="2" y="13" width="6" height="5" rx="1.2"/><rect x="12" y="13" width="6" height="5" rx="1.2"/><path d="M10 7v3M5 13v-3h10v3"/></svg>'],
@@ -13837,21 +13851,22 @@ function orgHtml(recs, year) {
     ['map', '세계 지도', '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c2.4 2.2 2.4 12.8 0 15M10 2.5c-2.4 2.2-2.4 12.8 0 15"/></svg>'],
     ['gen', '일반 업무', '<svg viewBox="0 0 20 20"><rect x="3" y="2.5" width="14" height="15" rx="2"/><path d="M6.5 7h7M6.5 10.5h7M6.5 14h4"/></svg>'],
     ['task', '통합 업무', '<svg viewBox="0 0 20 20"><rect x="2.5" y="3" width="6" height="6" rx="1.3"/><rect x="11.5" y="3" width="6" height="6" rx="1.3"/><rect x="2.5" y="12" width="6" height="5" rx="1.3"/><rect x="11.5" y="12" width="6" height="5" rx="1.3"/></svg>']];
-  const legend = mode === 'unit' ? `${units.map(u => `<span><i style="background:${u.band[1]}"></i>${esc(u.name)}</span>`).join('')}<span>🛡 UNIT 1 수비 · 🏈 UNIT 2 공격 · MLB / QB = 유닛장</span>`
+  const legend = mode === 'unit' ? `${units.filter(u => !u.iec || OC.iecOn).map(u => `<span><i style="background:${u.band[1]}"></i>${esc(u.name)}</span>`).join('')}<span>🛡 UNIT 1 수비 · 🏈 UNIT 2 공격 · MLB / QB = 유닛장</span>`
     : mode === 'proj' ? '<span><i style="background:#1D4ED8"></i>수행 PJT</span><span><i style="background:#C2410C"></i>입찰 PJT</span><span>LE · RE · 투입률</span>' : '';
   ocBgImg();
   return `<div class="oc rd m-${mode}${mode !== 'map' ? ' flow' : ''}${mode !== 'map' && ocNoSide() ? ' noside' : ''}${mode !== 'map' ? ' bg-pat' + (OC_BGIMG ? ' bg-img' : '') : ''}" id="oc"${mode !== 'map' && OC_BGIMG ? ` style="--ocbg:url('${OC_BGIMG}')"` : ''}>
     <div class="oc-hero2"><div class="oc-h2t"><b>${mode === 'map' ? '프로젝트 세계 지도' : mode === 'proj' ? '프로젝트별 조직 (LE · RE)' : mode === 'gen' ? '일반 업무 — 누가 맡았나' : mode === 'task' ? '통합 업무 — 누가 맡았나' : '계장ENG그룹 ' + esc(year ? year + '년 ' : '') + '조직도'}</b>
-      <span>${mode === 'gen' || mode === 'task' ? `<span id="owSum">${OC.wSum || ''}</span>` : mode === 'map' ? '프로젝트 위치 · 국가 · 현지 시간 · 날씨를 한눈에' : mode === 'proj' ? '계장 투입인력 기준 · 프로젝트마다 LE 와 RE' : `${total}명 · 유닛 ${real.length}${iecN ? ` · IEC ${iecN}명` : ''}`} · ${mode === 'map' ? '휠 = 확대/축소 · 끌어서 이동' : '휠 = 위아래 · Ctrl+휠 = 확대/축소'}</span></div></div>
+      <span>${mode === 'gen' || mode === 'task' ? `<span id="owSum">${OC.wSum || ''}</span>` : mode === 'map' ? '프로젝트 위치 · 국가 · 현지 시간 · 날씨를 한눈에' : mode === 'proj' ? '계장 투입인력 기준 · 프로젝트마다 LE 와 RE' : `${total}명 · 유닛 ${real.length}${iecN ? ` · IEC ${iecN}명` : ''}`} · ${mode === 'map' ? '휠 = 확대/축소 · 끌어서 이동' : mode === 'unit' ? '끌어서 이동 · 휠 = 위아래 · Shift+휠 = 좌우 · Ctrl+휠 = 확대/축소' : '휠 = 위아래 · Ctrl+휠 = 확대/축소'}</span></div></div>
     <div class="oc-bar">
       <div class="oc-seg">${SEG.map(([k, l, ic]) => `<button class="${mode === k ? 'on' : ''}" data-ocmode="${k}">${ic}${l}</button>`).join('')}</div>
       ${mode === 'map' ? (() => { const all = mapProjects(), dn = all.filter(p => isDone(p.r)).length, pc = all.length ? Math.round(dn / all.length * 100) : 0;
         return `<span class="oc-prog" title="진행 중인 수행 · 입찰 PJT 중 금주 작성(변경 없음 포함) 비율">금주 작성률 <i><b style="width:${pc}%"></b></i> <strong>${pc}%</strong></span><span class="oc-chips"><span><i style="background:#64748b"></i>전체 ${all.length}</span><span><i style="background:#3b82f6"></i>수행 ${all.filter(p => p.k !== 'bid').length}</span><span><i style="background:#f59e0b"></i>입찰 ${all.filter(p => p.k === 'bid').length}</span><span><i style="background:#e0483e"></i>미작성 ${all.length - dn}</span></span>`; })() : ''}
       ${mode === 'map' ? `<button class="btn sm oc-ordbtn ${OC.ordOn ? 'on' : ''}" data-ord title="재무스타그램(DART 사업보고서 '수주상황')에서 삼성물산 프로젝트별 수주금액 · 발주처 · 잔액을 불러와 지도에 함께 표시">💰 삼성물산 수주현황${ORD.data && !ORD.data.error ? ` <b>${ORD.data.projects.length}</b>` : ''}</button>` : ''}
+      ${mode === 'unit' ? `<div class="oc-fil oc-unitf">${[['', '전체', '본사 유닛 모두 (PMO 포함)'], ['hq', '본사', `PMO 숨김${pmoN ? ' · ' + pmoN + '명' : ''}`]].map(([k, l, t]) => `<button class="${OC.unitF === k ? 'on' : ''}" data-unitf="${k}" title="${esc(t)}">${l}</button>`).join('')}</div><button class="btn sm oc-iecbtn ${OC.iecOn ? 'on' : ''}" data-iecon title="IEC 조직(${esc(IEC_DEFAULT.unit)} · India Engineering Center) ${OC.iecOn ? '숨기기' : '보이기'}">${OC.iecOn ? '▴ 상세보기 닫기' : '▾ 상세보기 (IEC)'}${iecN ? ` <b>${iecN}</b>` : ''}</button>` : ''}
       ${mode === 'gen' || mode === 'task' ? ocWorkBar(mode) : ''}${mode === 'proj' || mode === 'map' ? `<div class="oc-fil">${[['', '전체'], ['perform', '수행'], ['bid', '입찰']].map(([k, l]) => `<button class="${(mode === 'map' ? OC.mapF || '' : OC.projF === '수행' ? 'perform' : OC.projF === '입찰' ? 'bid' : '') === k ? 'on' : ''}" data-mapf="${k}">${l}</button>`).join('')}${mode === 'map' ? `<button class="${glbOff() ? '' : 'on'}" data-glb3d title="3D 지구본 ↔ 평면 지도 (느린 PC 는 평면이 가벼워요 · 이 PC 에 기억)">${glbOff() ? '🗺 평면' : '🌍 3D'}</button>` : ''}</div>` : ''}
       <span class="sp"></span><div class="oc-zoom"><span class="zi">⌕</span><button data-oc="out" title="축소">−</button><b id="ocZ">100%</b><button data-oc="in" title="확대">+</button><span class="zi">⌕</span></div>
       ${mode !== 'map' ? `<button class="btn sm oc-sidebtn ${ocNoSide() ? '' : 'on'}" data-ocside title="오른쪽 정보 칸 보이기 · 접기 (접으면 조직도가 더 크게)">${ocNoSide() ? '◧ 정보 칸 보기' : '◨ 정보 칸 접기'}</button>` : ''}${AUTH ? '<button class="btn pri oc-me" data-myprof>🙋 내 정보</button>' : ''}</div>
-    <div class="oc-main">${mode === 'gen' || mode === 'task' ? `<aside class="ow-tree" id="owTree">${ocWorkTree(mode)}</aside>` : ''}<div class="oc-view" id="ocView" title="${mode === 'map' ? '휠 = 확대/축소 · 끌어서 이동' : '휠 = 위아래 · Ctrl+휠 = 확대/축소 (좌우는 화면 너비에 맞춰 줄 바꿈) · 사람을 누르면 그 부서원 화면'}">
+    <div class="oc-main">${mode === 'gen' || mode === 'task' ? `<aside class="ow-tree" id="owTree">${ocWorkTree(mode)}</aside>` : ''}<div class="oc-view" id="ocView" title="${mode === 'map' ? '휠 = 확대/축소 · 끌어서 이동' : mode === 'unit' ? '끌어서 이동 · 휠 = 위아래 · Shift+휠 = 좌우 · Ctrl+휠 = 확대/축소(마우스 자리 기준) · ⤢ = 전체 보기' : '휠 = 위아래 · Ctrl+휠 = 확대/축소 (좌우는 화면 너비에 맞춰 줄 바꿈) · 사람을 누르면 그 부서원 화면'}">
         <div class="oc-cv" id="ocCv">${inner}</div>
         <div class="oc-mini" id="ocMini" title="누르면 그곳으로 이동"><b>✥ Overview</b><div class="oc-mi" id="ocMi"></div><i id="ocMr"></i></div>
         ${mode === 'map' ? `<div class="oc-sam" id="ocSam"></div><div class="oc-mctl"><button data-oc="in" title="확대">＋</button><button data-oc="out" title="축소">－</button></div>
@@ -13952,8 +13967,9 @@ function ocFit(widthOnly) {                             // 전체 보기 = 가�
     if (ocOne() || !widthOnly) return ocFitOne();   /* v18.67 사용자 지시 "유닛분장 조직도는 한눈에": 조직도 = 늘 한 화면에 (전체 보기 단추도) */
     let z = 1; try { z = +localStorage.getItem('dept-oc-z') || 1; } catch (_) {} OC.z = Math.max(.5, Math.min(2, z)); return ocApply(); }
   const W = cv.offsetWidth, H = cv.offsetHeight, sw = v.clientWidth, sh = v.clientHeight;
-  OC.z = Math.max(.25, Math.min(1, widthOnly ? (sw - 24) / W : Math.min((sw - 24) / W, (sh - 24) / H)));
-  OC.x = (sw - W * OC.z) / 2; OC.y = widthOnly ? 8 : Math.max(12, (sh - H * OC.z) / 2); ocApply();
+  const tp = ocMode() === 'unit' ? 56 : 12;   /* v18.83 유닛 = 위에 'ORGANIZATION' 글씨 자리 */
+  OC.z = Math.max(.2, Math.min(1, widthOnly ? (sw - 24) / W : Math.min((sw - 24) / W, (sh - tp - 12) / H)));
+  OC.x = (sw - W * OC.z) / 2; OC.y = widthOnly ? 8 : Math.max(tp, tp + (sh - tp - 12 - H * OC.z) / 2); ocApply(); OC.uAuto = !widthOnly; if (ocMode() === 'unit' && !widthOnly) OC.zMin = OC.z;   /* v18.83 사용자 지시 '한눈에 보이는 게 최대 축소 배율' */
 }
 /* 2026-11-18 v17.64 사용자 지시 "휠로 줌인 · 줌아웃하면 100% 처럼 % 로 화면 배율 표기": 확대 · 축소할 때 그 화면 가운데에 배율을 잠깐(1초) 크게 보여 줌 */
 const ocWrapped = cv => { const us = cv.querySelectorAll('.oc-us > .oc-u'); return us.length > 1 && [...us].some(u => u.offsetTop !== us[0].offsetTop); };   /* 유닛이 아래 줄로 넘어갔나 (한눈에 = 한 줄) */
@@ -13978,7 +13994,8 @@ function zoomBadge(host, pct) {
 function ocZoom(f, cx, cy) {
   const v = $('#ocView'); if (!v) return;
   if (ocFlow()) { OC.auto = false; const nz = Math.max(.35, Math.min(2, OC.z * f)), r = v.scrollTop / Math.max(1, v.scrollHeight - v.clientHeight); OC.z = nz; ocApply(); v.scrollTop = r * (v.scrollHeight - v.clientHeight); return zoomBadge(v, OC.z * 100); }
-  const nz = Math.max(.25, Math.min(ocMode() === 'map' ? 10 : 2, OC.z * f)); cx ??= v.clientWidth / 2; cy ??= v.clientHeight / 2;
+  if (ocMode() === 'unit' && OC.zMin && OC.z * f <= OC.zMin + .001) { if (OC.z > OC.zMin + .001 || OC.uAuto === false) ocFit(); return zoomBadge(v, OC.z * 100); }   /* v18.83 더 줄이면 = 한눈에(전체 보기) 에서 멈춤 */
+  OC.uAuto = false; const nz = Math.max(.2, Math.min(ocMode() === 'map' ? 10 : 2.5, OC.z * f)); cx ??= v.clientWidth / 2; cy ??= v.clientHeight / 2;
   OC.x = cx - (cx - OC.x) * nz / OC.z; OC.y = cy - (cy - OC.y) * nz / OC.z; OC.z = nz; ocApply(); zoomBadge(v, OC.z * 100);
 }
 function ocClamp(v) {   // 조직도가 화면 밖으로 다 나가지 않게 (가장자리 40px 은 남김)
@@ -13988,20 +14005,20 @@ function ocClamp(v) {   // 조직도가 화면 밖으로 다 나가지 않게 (�
 }
 function orgBind(el) {
   const v = $('#ocView', el); if (!v) return;
-  const mi = $('#ocMi', el); mi.innerHTML = ocFlow() ? '' : `<div class="oc-mc">${$('#ocCv', el).innerHTML}</div>`;   // 미니맵 = 조직도를 작게 복사 (v18.67 흐름 모드는 미니맵 없음)
-  requestAnimationFrame(() => { if (OC.fit || ocFlow()) { OC.fit = false; ocMode() === 'unit' || ocFlow() ? ocFit(true) : ocFit(); } else ocApply(); ocMode() === 'map' ? (mapSide(OC.selC), mapTick(), wxLoad(), globeMount(), samTick()) : (ocSide(OC.sel), glbPrefetch()); });
-  if (window.ResizeObserver) { OC.ro?.disconnect(); OC.ro = new ResizeObserver(() => { if (!ocFlow()) return; if (Math.abs(v.clientWidth - (OC.lastW || 0)) < 2 && Math.abs(v.clientHeight - (OC.lastH || 0)) < 2) return; if (OC.auto && ocOne()) { clearTimeout(OC.roT); OC.roT = setTimeout(ocFitOne, 120); } else ocApply(); }); OC.ro.observe(v); }   /* v18.67 창 크기가 바뀌면 다시 줄 바꿈 */
+  const mi = $('#ocMi', el); mi.innerHTML = ocFlow() || ocMode() === 'unit' ? '' : `<div class="oc-mc">${$('#ocCv', el).innerHTML}</div>`;   // 미니맵 = 조직도를 작게 복사 (v18.67 흐름 모드는 미니맵 없음)
+  requestAnimationFrame(() => { if (OC.fit || ocFlow()) { OC.fit = false; ocFlow() ? ocFit(true) : ocFit(); } else ocApply(); ocMode() === 'map' ? (mapSide(OC.selC), mapTick(), wxLoad(), globeMount(), samTick()) : (ocSide(OC.sel), glbPrefetch()); });
+  if (window.ResizeObserver) { OC.ro?.disconnect(); OC.ro = new ResizeObserver(() => { if (ocMode() === 'unit') { if (OC.uAuto) { clearTimeout(OC.roT); OC.roT = setTimeout(ocFit, 120); } return; } if (!ocFlow()) return; if (Math.abs(v.clientWidth - (OC.lastW || 0)) < 2 && Math.abs(v.clientHeight - (OC.lastH || 0)) < 2) return; if (OC.auto && ocOne()) { clearTimeout(OC.roT); OC.roT = setTimeout(ocFitOne, 120); } else ocApply(); }); OC.ro.observe(v); }   /* v18.67 창 크기가 바뀌면 다시 줄 바꿈 */
   let drag = null;
   // 2026-11-16 사용자 지시: 끌기는 5px 이상 움직였을 때만 시작(그냥 누르면 사람 · 단추 클릭이 그대로) · 끌고 난 뒤 클릭은 무시
   v.onpointerdown = e => { if (ocFlow()) return; if (e.button !== 0 || (e.target.closest('button,a,.oc-mini') && !e.target.closest('.oc-cv [data-prof]')) || v.classList.contains('globe')) return; drag = { sx:e.clientX, sy:e.clientY, x:e.clientX - OC.x, y:e.clientY - OC.y, on:false, id:e.pointerId }; };
   v.onpointermove = e => { if (!drag) return; if (!drag.on) { if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return; drag.on = true; try { v.setPointerCapture(drag.id); } catch (_) {} v.classList.add('grab'); }
-    OC.x = e.clientX - drag.x; OC.y = e.clientY - drag.y; ocClamp(v); ocApply(); };
+    OC.uAuto = false; OC.x = e.clientX - drag.x; OC.y = e.clientY - drag.y; ocClamp(v); ocApply(); };
   v.onpointerup = v.onpointercancel = () => { if (drag?.on) { OC.noClick = Date.now(); } drag = null; v.classList.remove('grab'); };
   // 2026-11-16 사용자 지시: 유닛분장(조직도 · PJT) = 마우스 휠로 위아래 이동 · Shift+휠 = 좌우 · Ctrl+휠 = 확대/축소 / 세계 지도는 그대로 휠 = 확대
   v.onwheel = e => { if (v.classList.contains('globe')) return; if (ocFlow()) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); OC.zAcc = (OC.zAcc || 1) * Math.pow(1.0015, -e.deltaY); if (!OC.zRaf) OC.zRaf = requestAnimationFrame(() => { const f = OC.zAcc; OC.zAcc = 1; OC.zRaf = 0; ocZoom(f); }); } return; }   /* v18.77 Ctrl+휠 확대는 한 프레임에 한 번만 */ e.preventDefault(); const r = v.getBoundingClientRect();
-    if (ocMode() === 'map' || e.ctrlKey || e.metaKey) return ocZoom(Math.pow(1.0015, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
+    if (ocMode() === 'map' || e.ctrlKey || e.metaKey) return ocZoom(Math.pow(ocMode() === 'unit' ? 1.001 : 1.0015, -e.deltaY * (e.deltaMode === 1 ? 40 : 1)), e.clientX - r.left, e.clientY - r.top);   /* v18.83 유닛 = 한 칸 약 12% 씩 */
     const d = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? v.clientHeight : 1;
-    if (e.shiftKey) OC.x -= (e.deltaY || e.deltaX) * d; else { OC.y -= e.deltaY * d; OC.x -= e.deltaX * d; } ocClamp(v); ocApply(); };
+    OC.uAuto = false; if (e.shiftKey) OC.x -= (e.deltaY || e.deltaX) * d; else { OC.y -= e.deltaY * d; OC.x -= e.deltaX * d; } ocClamp(v); ocApply(); };
   $('#ocMini', el).onclick = e => { const r = mi.getBoundingClientRect(); OC.x = v.clientWidth / 2 - (e.clientX - r.left) / OC.m * OC.z; OC.y = v.clientHeight / 2 - (e.clientY - r.top) / OC.m * OC.z; ocApply(); };
   el.onmouseover = e => {
     if (ocMode() === 'map') { const c = e.target.closest('.oc-cv [data-ctry]')?.dataset.ctry || ''; if (c === OC.hovC) return; OC.hovC = c; return mapSide(c || OC.selC); }
@@ -14011,7 +14028,7 @@ function orgBind(el) {
 document.addEventListener('fullscreenchange', () => { if ($('#ocView')) setTimeout(() => { ocFit(); glbResize(); }, 120); });
 OC.views = {}; OC.selC = ''; OC.hovC = '';
 const ocMode = () => { try { const m = localStorage.getItem('dept-oc-mode'); return ['unit', 'proj', 'map', 'gen', 'task'].includes(m) ? m : 'unit'; } catch (_) { return 'unit'; } };
-const ocFlow = () => ocMode() !== 'map';
+const ocFlow = () => !['map', 'unit'].includes(ocMode());   /* v18.83 유닛 = 자유 이동 판(지도처럼 끌기 · 휠) */
 const ocNoSide = () => { try { return localStorage.getItem('dept-oc-noside') === '1'; } catch (_) { return false; } };
 const ocOne = () => ['unit', 'proj', 'gen', 'task'].includes(ocMode());   /* 한눈에 맞춤: 조직도 · 프로젝트별 LE·RE(v18.67 사용자 지시 '유닛 조직도 배율과 같게') · 일반 업무 · 통합 업무 */   /* v18.67 지도 말고는 '확대 · 축소 + 위아래만' (화면 너비에 맞춰 줄 바꿈, 좌우 끌기 없음) */
 let OC_BGIMG = '', OC_BGTRY = false;   // 운영 폴더 apps/theme/oc-bg.jpg (있으면 배경 그림으로)
@@ -14463,13 +14480,16 @@ function orgClick(e) {
   const bg = e.target.closest('[data-ocbg]'); if (bg) { try { localStorage.setItem('dept-oc-bg', bg.dataset.ocbg); } catch (_) {} const o = $('#oc'); o.className = o.className.replace(/bg-\w+/, 'bg-' + bg.dataset.ocbg); o.querySelectorAll('[data-ocbg]').forEach(b => b.classList.toggle('on', b === bg)); return; }
   const ct = e.target.closest('.oc-cv [data-ctry], .oc-side [data-ctry]'); if (ct) { OC.selC = ct.dataset.ctry; OC.hovC = ''; document.querySelectorAll('.oc-cv [data-ctry], .oc-cv [data-ld], .oc-cv [data-arc]').forEach(x => x.classList.toggle('on', (x.dataset.ctry ?? x.dataset.ld ?? x.dataset.arc) === OC.selC)); const _cv = $('#ocCv'); if (_cv) mapPin(_cv); return mapSide(OC.selC); }
   const g3 = e.target.closest('[data-glb3d]'); if (g3) { const off = !glbOff(); glbSetOff(off); if (off) { glbKill(); $('#ocView')?.classList.remove('globe'); $('#ocGlobe')?.remove(); } OC.fit = true; return render(); }
+  const uf = e.target.closest('[data-unitf]'); if (uf) { OC.unitF = uf.dataset.unitf; ocLsSet('dept-oc-unitf', OC.unitF); OC.fit = true; return render(); }   /* v18.83 */
+  if (e.target.closest('[data-iecon]')) { OC.iecOn = !OC.iecOn; ocLsSet('dept-oc-iec', OC.iecOn ? '1' : '0'); OC.fit = true; return render(); }
   const mf = e.target.closest('[data-mapf]'); if (mf) { if (ocMode() === 'map') OC.mapF = mf.dataset.mapf; else OC.projF = { perform:'수행', bid:'입찰' }[mf.dataset.mapf] || ''; OC.fit = true; return render(); }
   if (e.target.closest('[data-wxon]')) { try { localStorage.setItem('dept-wx-on', '1'); } catch (_) {} return wxLoad(true); }
   if (e.target.closest('[data-ord]')) return ordToggle();
   const z = e.target.closest('[data-oc]');
   if (z && GLB.g && $('#ocView')?.classList.contains('globe') && ['in', 'out', 'fit', 'one'].includes(z.dataset.oc)) { const a = z.dataset.oc, pv = GLB.g.pointOfView();   // 지구본: 확대 · 축소 · 처음 보기
     return a === 'in' ? glbFly(pv.lat, pv.lng, Math.max(.08, pv.altitude * .6), 500) : a === 'out' ? glbFly(pv.lat, pv.lng, Math.min(4, pv.altitude * 1.6), 500) : glbFly(25, 85, 2.1); }
-  if (z) { const a = z.dataset.oc; if (a === 'in') return ocZoom(1.2); if (a === 'out') return ocZoom(1 / 1.2); if (a === 'fit') return ocFit();
+  if (z) { const a = z.dataset.oc; if (ocMode() === 'unit' && a !== 'full') { const c = $('#ocCv'); c?.classList.add('anim'); clearTimeout(OC.animT); OC.animT = setTimeout(() => c?.classList.remove('anim'), 260); }   /* v18.83 단추 확대 · 전체 보기 = 부드럽게 */
+    if (a === 'in') return ocZoom(1.2); if (a === 'out') return ocZoom(1 / 1.2); if (a === 'fit') return ocFit();
     if (a === 'one') { OC.z = 1; OC.x = 16; OC.y = 12; if (ocFlow()) { OC.auto = false; $('#ocView').scrollTop = 0; } return ocApply(); }
     if (a === 'full') { const o = $('#oc'); return document.fullscreenElement ? document.exitFullscreen() : o?.requestFullscreen?.(); } }
   const sp = e.target.closest('[data-ocp]'); if (sp) return openProfile(OC.sel, sp.dataset.ocp || undefined);
