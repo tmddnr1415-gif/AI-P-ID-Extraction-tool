@@ -2283,6 +2283,22 @@ body.mm-noanno #mmNotes > :not(.tb),body.mm-noanno #mmInk,body.mm-noanno #mmInkH
 .igyc:hover{border-color:#94a3b8}.igyc.on{background:#1739d6;border-color:#1739d6;color:#fff}.igyc.on i.r{background:#fff}.igyc.on i.d{background:#dbe3f1}
 .igyinc{display:inline-flex;gap:5px;align-items:center;font-size:12.5px;font-weight:600;border:1px dashed #94a3b8;border-radius:999px;padding:3px 10px;cursor:pointer;margin-left:6px}.igyinc.on{border-style:solid;border-color:#475569;background:#eef1f6}
 .igst.dn{background:#e2e8f0;color:#475569}
+/* v18.85 메일 7번 일반 업무: 경기장 배경 → 밝은 종이 + 점 격자, 연결선 = 회색, 카드 글자 크게, 자유 이동 판(유닛과 같음) */
+#oc.flow.rd.bg-pat.m-gen:not(.bg-img) .oc-view{background:radial-gradient(#d3dcea 1px,transparent 1.3px) 0 0/22px 22px,linear-gradient(180deg,#fbfcfe,#eef2f8)!important;border-color:#d8e0ec!important}
+#oc.flow.m-gen .oc-view{overflow:hidden!important;cursor:grab!important;touch-action:none!important}#oc.flow.m-gen .oc-view.grab{cursor:grabbing!important}
+#oc.flow.m-gen .oc-cv{position:absolute!important;left:0;top:0;width:max-content!important;margin:0!important;will-change:transform}#oc.flow.m-gen .oc-cv.anim{transition:transform .22s ease-out}
+#oc.flow.m-gen .oc-us{justify-content:flex-start!important}#oc.flow.m-gen .oc-cv *{user-select:none}
+#oc.flow.m-gen .oc-top::after,#oc.flow.m-gen .oc-u::before,#oc.flow.m-gen .oc-u::after{border-color:#a9b8cc!important}
+#oc.flow.m-gen .oc-ms::before{border-left-color:#c6d1e0!important}#oc.flow.m-gen .oc-ms > .oc-p::after{border-top-color:#c6d1e0!important}
+#oc.flow.m-gen .oc-u{width:300px!important}#oc.flow.m-gen .oc-ms2 .oc-ms{width:290px!important}
+#oc.flow.m-gen .oc-uh{background:var(--c)!important;color:#fff!important;border-color:var(--c)!important}#oc.flow.m-gen .oc-uh b{color:#fff!important;font-size:15px}#oc.flow.m-gen .oc-uh .ow-cn{background:#fff!important;color:var(--c)!important}
+#oc.flow.m-gen .ow-t{border:1px solid #dfe6f0!important;box-shadow:0 1px 3px rgba(15,23,42,.08)!important}#oc.flow.m-gen .ow-t .oc-tx > b{font-size:14px!important;line-height:1.4!important;white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#oc.flow.m-gen .oc-lchips{background:rgba(255,255,255,.9)!important;color:#334155!important}
+/* v18.85 트리 가독성: 큰 글자 · 줄 간격 · 담당자 이름 글자로 · 상태 배지 */
+#oc.m-gen .ow-tree{width:280px!important}#oc.m-gen .owt-g > summary{font-size:14px!important;padding:9px 10px!important}
+#oc.m-gen .owt-i{padding:7px 8px 7px 22px!important;align-items:flex-start;border-bottom:1px solid rgba(0,0,0,.04)}#oc.m-gen .owt-t{font-size:13.5px!important;white-space:normal!important;line-height:1.4!important}
+#oc.m-gen .owt-w{gap:3px;flex-wrap:wrap;justify-content:flex-end;max-width:92px}#oc.m-gen .owt-w i{width:auto!important;height:auto!important;margin:0!important;padding:1px 6px;border-radius:99px!important;font-size:11px!important;background:#e8eefb!important;color:#1e3a8a!important;box-shadow:none!important;white-space:nowrap}#oc.m-gen .owt-w i.none{background:#fff3e0!important;color:#b45309!important}
+#oc.m-gen .owt-i.sel .owt-w i{background:rgba(255,255,255,.25)!important;color:#fff!important}#oc.m-gen .owt-i::before{top:15px!important}
 #oc .oc-iecbtn.on{background:#ea7a1e;border-color:#ea7a1e;color:#fff}#oc .oc-iecbtn b{margin-left:2px}
 /* v18.76 트리 상위(구분) · 하위(업무) 표식 뚜렷하게: 상위 = 색 네모 · 굵은 글자 · 바탕 띠 · 건수 배지 / 하위 = 들여쓰기 · 세로 안내선 + 가지선 */
 #oc .owt-h{flex-wrap:wrap}#oc .owt-h small{flex-basis:100%;font-size:11px;color:#8e8e93;margin-top:2px}
@@ -3121,7 +3137,7 @@ function recLabel(key, f) {
  * ===================================================================== */
 let root = null;
 /* 서버 모드: http(s):// 로 접속하면 server.py 의 REST API 사용 (폴더 선택 불필요). file:// 로 열면 폴더 모드 */
-const APP_VERSION = '2026-12-29.6';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
+const APP_VERSION = '2026-12-29.7';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
 const SERVER_URL = 'http://localhost:8080';
 // 부서원 PC 사본(file://)이 접속을 시도할 서버 — 서버가 배포 파일을 만들 때 'PC 이름 주소, IP 주소' 순으로 자동 기록함
 const DEFAULT_SERVERS = ['http://ASEUNGWOOK-B01:8080', 'http://65.3.30.234:8080'];
@@ -13969,15 +13985,23 @@ function mapPin(cv) {
     const ld = D.get(m.key); if (ld) { ld.setAttribute('x1', m.x); ld.setAttribute('y1', m.y); ld.setAttribute('x2', best.ex.toFixed(2)); ld.setAttribute('y2', best.ey.toFixed(2)); }
   }
 }
+function owFitCols(v, cv) {   /* v18.85 일반 업무: 구분 줄을 몇 칸씩 놓을지 — 한 화면에 가장 크게 보이는 칸 수 */
+  const us = cv.querySelector('.oc-us'), u = us?.querySelectorAll(':scope > .oc-u'); if (!us || !u?.length) return;
+  us.style.maxWidth = ''; us.classList.remove('ow-wrapz'); const sw = v.clientWidth - 24, sh = v.clientHeight - 24, gap = 26, cw = Math.max(...[...u].map(e => e.offsetWidth));
+  let best = null; for (let n = u.length; n >= 1; n--) { us.style.maxWidth = (n * cw + (n - 1) * gap + 2) + 'px'; us.classList.toggle('ow-wrapz', n < u.length);
+    const z = Math.min(1, sw / cv.offsetWidth, sh / cv.offsetHeight); if (!best || z > best.z + .01) best = { n, z }; }
+  us.style.maxWidth = (best.n * cw + (best.n - 1) * gap + 2) + 'px'; us.classList.toggle('ow-wrapz', best.n < u.length); }
 function ocFit(widthOnly) {                             // 전체 보기 = 가로 · 세로 모두 맞춤 · 처음 열 때 = 가로만 맞춤(글자가 너무 작아지지 않게, 아래는 끌어서/휠로)
   const v = $('#ocView'), cv = $('#ocCv'); if (!v || !cv) return;
   if (ocFlow()) { v.scrollTop = 0;
     if (ocOne() || !widthOnly) return ocFitOne();   /* v18.67 사용자 지시 "유닛분장 조직도는 한눈에": 조직도 = 늘 한 화면에 (전체 보기 단추도) */
     let z = 1; try { z = +localStorage.getItem('dept-oc-z') || 1; } catch (_) {} OC.z = Math.max(.5, Math.min(2, z)); return ocApply(); }
   const W = cv.offsetWidth, H = cv.offsetHeight, sw = v.clientWidth, sh = v.clientHeight;
+  if (ocMode() === 'gen' && !widthOnly) owFitCols(v, cv);
+  const tr = $('#owTree'); if (tr && ocPan()) tr.style.height = v.clientHeight + 'px';
   const tp = ocMode() === 'unit' ? 56 : 12;   /* v18.83 유닛 = 위에 'ORGANIZATION' 글씨 자리 */
   OC.z = Math.max(.2, Math.min(1, widthOnly ? (sw - 24) / W : Math.min((sw - 24) / W, (sh - tp - 12) / H)));
-  OC.x = (sw - W * OC.z) / 2; OC.y = widthOnly ? 8 : Math.max(tp, tp + (sh - tp - 12 - H * OC.z) / 2); ocApply(); OC.uAuto = !widthOnly; if (ocMode() === 'unit' && !widthOnly) OC.zMin = OC.z;   /* v18.83 사용자 지시 '한눈에 보이는 게 최대 축소 배율' */
+  OC.x = (sw - W * OC.z) / 2; OC.y = widthOnly ? 8 : Math.max(tp, tp + (sh - tp - 12 - H * OC.z) / 2); ocApply(); OC.uAuto = !widthOnly; if (ocPan() && !widthOnly) OC.zMin = OC.z;   /* v18.83 사용자 지시 '한눈에 보이는 게 최대 축소 배율' */
 }
 /* 2026-11-18 v17.64 사용자 지시 "휠로 줌인 · 줌아웃하면 100% 처럼 % 로 화면 배율 표기": 확대 · 축소할 때 그 화면 가운데에 배율을 잠깐(1초) 크게 보여 줌 */
 const ocWrapped = cv => { const us = cv.querySelectorAll('.oc-us > .oc-u'); return us.length > 1 && [...us].some(u => u.offsetTop !== us[0].offsetTop); };   /* 유닛이 아래 줄로 넘어갔나 (한눈에 = 한 줄) */
@@ -14002,7 +14026,7 @@ function zoomBadge(host, pct) {
 function ocZoom(f, cx, cy) {
   const v = $('#ocView'); if (!v) return;
   if (ocFlow()) { OC.auto = false; const nz = Math.max(.35, Math.min(2, OC.z * f)), r = v.scrollTop / Math.max(1, v.scrollHeight - v.clientHeight); OC.z = nz; ocApply(); v.scrollTop = r * (v.scrollHeight - v.clientHeight); return zoomBadge(v, OC.z * 100); }
-  if (ocMode() === 'unit' && OC.zMin && OC.z * f <= OC.zMin + .001) { if (OC.z > OC.zMin + .001 || OC.uAuto === false) ocFit(); return zoomBadge(v, OC.z * 100); }   /* v18.83 더 줄이면 = 한눈에(전체 보기) 에서 멈춤 */
+  if (ocPan() && OC.zMin && OC.z * f <= OC.zMin + .001) { if (OC.z > OC.zMin + .001 || OC.uAuto === false) ocFit(); return zoomBadge(v, OC.z * 100); }   /* v18.83 더 줄이면 = 한눈에(전체 보기) 에서 멈춤 */
   OC.uAuto = false; const nz = Math.max(.2, Math.min(ocMode() === 'map' ? 10 : 2.5, OC.z * f)); cx ??= v.clientWidth / 2; cy ??= v.clientHeight / 2;
   OC.x = cx - (cx - OC.x) * nz / OC.z; OC.y = cy - (cy - OC.y) * nz / OC.z; OC.z = nz; ocApply(); zoomBadge(v, OC.z * 100);
 }
@@ -14013,18 +14037,19 @@ function ocClamp(v) {   // 조직도가 화면 밖으로 다 나가지 않게 (�
 }
 function orgBind(el) {
   const v = $('#ocView', el); if (!v) return;
-  const mi = $('#ocMi', el); mi.innerHTML = ocFlow() || ocMode() === 'unit' ? '' : `<div class="oc-mc">${$('#ocCv', el).innerHTML}</div>`;   // 미니맵 = 조직도를 작게 복사 (v18.67 흐름 모드는 미니맵 없음)
+  const mi = $('#ocMi', el); mi.innerHTML = ocFlow() || ocPan() ? '' : `<div class="oc-mc">${$('#ocCv', el).innerHTML}</div>`;   // 미니맵 = 조직도를 작게 복사 (v18.67 흐름 모드는 미니맵 없음)
+  const wfk = ocMode() === 'gen' ? [OC.wCat.gen, OC.wAll, OC.wK, OC.wWho, OC.wQ].join('|') : ''; if (wfk !== OC.wFitKey) { OC.wFitKey = wfk; if (ocMode() === 'gen') OC.fit = true; }   /* v18.85 거르기가 바뀌면 다시 전체 보기 */
   requestAnimationFrame(() => { if (OC.fit || ocFlow()) { OC.fit = false; ocFlow() ? ocFit(true) : ocFit(); } else ocApply(); ocMode() === 'map' ? (mapSide(OC.selC), mapTick(), wxLoad(), globeMount(), samTick()) : (ocSide(OC.sel), glbPrefetch()); });
-  if (window.ResizeObserver) { OC.ro?.disconnect(); OC.ro = new ResizeObserver(() => { if (ocMode() === 'unit') { if (OC.uAuto) { clearTimeout(OC.roT); OC.roT = setTimeout(ocFit, 120); } return; } if (!ocFlow()) return; if (Math.abs(v.clientWidth - (OC.lastW || 0)) < 2 && Math.abs(v.clientHeight - (OC.lastH || 0)) < 2) return; if (OC.auto && ocOne()) { clearTimeout(OC.roT); OC.roT = setTimeout(ocFitOne, 120); } else ocApply(); }); OC.ro.observe(v); }   /* v18.67 창 크기가 바뀌면 다시 줄 바꿈 */
+  if (window.ResizeObserver) { OC.ro?.disconnect(); OC.ro = new ResizeObserver(() => { if (ocPan()) { if (OC.uAuto) { clearTimeout(OC.roT); OC.roT = setTimeout(ocFit, 120); } return; } if (!ocFlow()) return; if (Math.abs(v.clientWidth - (OC.lastW || 0)) < 2 && Math.abs(v.clientHeight - (OC.lastH || 0)) < 2) return; if (OC.auto && ocOne()) { clearTimeout(OC.roT); OC.roT = setTimeout(ocFitOne, 120); } else ocApply(); }); OC.ro.observe(v); }   /* v18.67 창 크기가 바뀌면 다시 줄 바꿈 */
   let drag = null;
   // 2026-11-16 사용자 지시: 끌기는 5px 이상 움직였을 때만 시작(그냥 누르면 사람 · 단추 클릭이 그대로) · 끌고 난 뒤 클릭은 무시
-  v.onpointerdown = e => { if (ocFlow()) return; if (e.button !== 0 || (e.target.closest('button,a,.oc-mini') && !e.target.closest('.oc-cv [data-prof]')) || v.classList.contains('globe')) return; drag = { sx:e.clientX, sy:e.clientY, x:e.clientX - OC.x, y:e.clientY - OC.y, on:false, id:e.pointerId }; };
+  v.onpointerdown = e => { if (ocFlow()) return; if (e.button !== 0 || (e.target.closest('button,a,.oc-mini') && !e.target.closest('.oc-cv [data-prof], .oc-cv [data-owj]')) || v.classList.contains('globe')) return; drag = { sx:e.clientX, sy:e.clientY, x:e.clientX - OC.x, y:e.clientY - OC.y, on:false, id:e.pointerId }; };
   v.onpointermove = e => { if (!drag) return; if (!drag.on) { if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return; drag.on = true; try { v.setPointerCapture(drag.id); } catch (_) {} v.classList.add('grab'); }
     OC.uAuto = false; OC.x = e.clientX - drag.x; OC.y = e.clientY - drag.y; ocClamp(v); ocApply(); };
   v.onpointerup = v.onpointercancel = () => { if (drag?.on) { OC.noClick = Date.now(); } drag = null; v.classList.remove('grab'); };
   // 2026-11-16 사용자 지시: 유닛분장(조직도 · PJT) = 마우스 휠로 위아래 이동 · Shift+휠 = 좌우 · Ctrl+휠 = 확대/축소 / 세계 지도는 그대로 휠 = 확대
   v.onwheel = e => { if (v.classList.contains('globe')) return; if (ocFlow()) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); OC.zAcc = (OC.zAcc || 1) * Math.pow(1.0015, -e.deltaY); if (!OC.zRaf) OC.zRaf = requestAnimationFrame(() => { const f = OC.zAcc; OC.zAcc = 1; OC.zRaf = 0; ocZoom(f); }); } return; }   /* v18.77 Ctrl+휠 확대는 한 프레임에 한 번만 */ e.preventDefault(); const r = v.getBoundingClientRect();
-    if (ocMode() === 'map' || e.ctrlKey || e.metaKey) return ocZoom(Math.pow(ocMode() === 'unit' ? 1.001 : 1.0015, -e.deltaY * (e.deltaMode === 1 ? 40 : 1)), e.clientX - r.left, e.clientY - r.top);   /* v18.83 유닛 = 한 칸 약 12% 씩 */
+    if (ocMode() === 'map' || e.ctrlKey || e.metaKey) return ocZoom(Math.pow(ocPan() ? 1.001 : 1.0015, -e.deltaY * (e.deltaMode === 1 ? 40 : 1)), e.clientX - r.left, e.clientY - r.top);   /* v18.83 유닛 = 한 칸 약 12% 씩 */
     const d = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? v.clientHeight : 1;
     OC.uAuto = false; if (e.shiftKey) OC.x -= (e.deltaY || e.deltaX) * d; else { OC.y -= e.deltaY * d; OC.x -= e.deltaX * d; } ocClamp(v); ocApply(); };
   $('#ocMini', el).onclick = e => { const r = mi.getBoundingClientRect(); OC.x = v.clientWidth / 2 - (e.clientX - r.left) / OC.m * OC.z; OC.y = v.clientHeight / 2 - (e.clientY - r.top) / OC.m * OC.z; ocApply(); };
@@ -14036,7 +14061,8 @@ function orgBind(el) {
 document.addEventListener('fullscreenchange', () => { if ($('#ocView')) setTimeout(() => { ocFit(); glbResize(); }, 120); });
 OC.views = {}; OC.selC = ''; OC.hovC = '';
 const ocMode = () => { try { const m = localStorage.getItem('dept-oc-mode'); return ['unit', 'proj', 'map', 'gen', 'task'].includes(m) ? m : 'unit'; } catch (_) { return 'unit'; } };
-const ocFlow = () => !['map', 'unit'].includes(ocMode());   /* v18.83 유닛 = 자유 이동 판(지도처럼 끌기 · 휠) */
+const ocPan = () => ['unit', 'gen'].includes(ocMode());   /* v18.85 일반 업무도 자유 이동 판 */
+const ocFlow = () => ocMode() !== 'map' && !ocPan();   /* v18.83 유닛 = 자유 이동 판(지도처럼 끌기 · 휠) */
 const ocNoSide = () => { try { return localStorage.getItem('dept-oc-noside') === '1'; } catch (_) { return false; } };
 const ocOne = () => ['unit', 'proj', 'gen', 'task'].includes(ocMode());   /* 한눈에 맞춤: 조직도 · 프로젝트별 LE·RE(v18.67 사용자 지시 '유닛 조직도 배율과 같게') · 일반 업무 · 통합 업무 */   /* v18.67 지도 말고는 '확대 · 축소 + 위아래만' (화면 너비에 맞춰 줄 바꿈, 좌우 끌기 없음) */
 let OC_BGIMG = '', OC_BGTRY = false;   // 운영 폴더 apps/theme/oc-bg.jpg (있으면 배경 그림으로)
@@ -14063,8 +14089,9 @@ const OW_COL = ['#2563eb', '#e11d48', '#7c3aed', '#0891b2', '#ea580c', '#16a34a'
 OC.wSel = ''; OC.wOpen = {};   /* v18.76 왼쪽 업무 트리 · 고른 업무 */
 OC.wAll = false; OC.wCat = { gen:'', task:'' }; OC.wQ = ''; OC.wWho = ''; OC.wK = '';   /* v18.70: 사람 고르기(오른쪽 '사람별 배정') · 요약 단추(기한 지남 · 7일 안 · 배정 없음) */
 const ocWKey = m => m === 'gen' ? 'general' : 'task';
+const OW_BOSS = /그룹장\s*(지시|요청)/;   /* v18.85 메일 7번: 그룹장 지시사항은 일반 업무 보기에서 뺌 (통합 업무 '그룹장 요청 사항' 으로 봄) */
 function ocWItems(mode) { const key = ocWKey(mode), S = SHEET[key], today = todayISO();
-  return (DB.recs[key] || []).map(r => { const f = r.fields || {}, closed = String(f['종결 여부'] || '') === '종결', always = String(f['종료 구분'] || '') === '상시', end = String(f['종료일'] || '').slice(0, 10);
+  return (DB.recs[key] || []).filter(r => mode !== 'gen' || !(OW_BOSS.test(String(r.fields?.['구분'] || '')) || OW_BOSS.test(String(r.fields?.['소구분'] || '')))).map(r => { const f = r.fields || {}, closed = String(f['종결 여부'] || '') === '종결', always = String(f['종료 구분'] || '') === '상시', end = String(f['종료일'] || '').slice(0, 10);
     return { r, key, f, closed, always, end, late:!closed && !always && end && end < today, dd:!closed && !always && /^\d{4}-\d\d-\d\d$/.test(end) ? Math.round((Date.parse(end) - Date.parse(today)) / 864e5) : null, cat:String(f[S.group] || '').trim(), title:purgeStrike(String(f['업무 내용'] || '')).trim(), pct:f['진척률'],
       who:String(f[S.owner] || '').split(/[,\/·\n;]+| 및 /).map(x => x.replace(/\s*\(.*?\)\s*/g, '').trim()).filter(Boolean) }; }).map(x => Object.assign(x, { soon:x.dd !== null && x.dd >= 0 && x.dd <= 7, pc:(v => isFinite(v) ? Math.max(0, Math.min(100, v)) : null)(parseFloat(String(x.pct ?? '').replace(/%$/, ''))) })); }
 function ocWorkBar(mode) { const key = ocWKey(mode), S = SHEET[key], cats = [...new Set(ocWItems(mode).map(x => x.cat).filter(Boolean))].sort(), cur = OC.wCat[mode] || '';
@@ -14095,7 +14122,7 @@ function ocWorkTree(mode) {   /* v18.76 사용자 지시 "통합업무 · 일반
   const S = SHEET[ocWKey(mode)], L = OC.wL || [], cats = OC.wCats || [], sel = OC.wSel;
   return `<div class="owt-h"><b>📂 ${esc(S.label)}</b><span>${L.length}건</span><small>상위 = ${esc(S.group)} · 하위 = 업무</small></div><div class="owt-b">` + (cats.length ? cats.map((c, k) => { const xs = L.filter(x => (x.cat || '(구분 없음)') === c).sort((a, b) => a.closed - b.closed || b.late - a.late || String(a.end || '9').localeCompare(String(b.end || '9'))), g = mode + '|' + c;
     return `<details class="owt-g" ${OC.wOpen[g] === false ? '' : 'open'} data-owtg="${esc(g)}" style="--gc:${OW_COL[k % OW_COL.length]}"><summary><i></i><span>${esc(c)}</span><em>${xs.length}</em></summary><div class="owt-kids">${xs.map(x => { const id = x.key + '|' + x.r.id;
-      return `<button class="owt-i ${id === sel ? 'sel' : ''} ${x.late ? 'late' : x.soon ? 'soon' : ''} ${x.closed ? 'done' : ''}" data-owsel="${esc(id)}" title="${esc(x.title)}"><span class="owt-t">${esc(x.title || '(내용 없음)')}</span><span class="owt-w">${x.who.length ? x.who.slice(0, 3).map(n => `<i title="${esc(n)}">${esc(n.slice(0, 1))}</i>`).join('') + (x.who.length > 3 ? `<i>+${x.who.length - 3}</i>` : '') : '<i class="none" title="배정 없음">?</i>'}</span></button>`; }).join('')}</div></details>`; }).join('') : '<div class="owt-empty">업무가 없습니다</div>') + '</div>'; }
+      return `<button class="owt-i ${id === sel ? 'sel' : ''} ${x.late ? 'late' : x.soon ? 'soon' : ''} ${x.closed ? 'done' : ''}" data-owsel="${esc(id)}" title="${esc(x.title)}"><span class="owt-t">${esc(x.title || '(내용 없음)')}</span><span class="owt-w">${x.who.length ? x.who.slice(0, 3).map(n => `<i title="${esc(n)}">${esc(mode === 'gen' ? n : n.slice(0, 1))}</i>`).join('') + (x.who.length > 3 ? `<i>+${x.who.length - 3}</i>` : '') : '<i class="none" title="배정 없음">?</i>'}</span></button>`; }).join('')}</div></details>`; }).join('') : '<div class="owt-empty">업무가 없습니다</div>') + '</div>'; }
 function ocWorkPick(mode, id) {   /* v18.76 고른 업무 = 오른쪽 칸 맨 위: 업무 + 담당자 프로필 */
   const S = SHEET[ocWKey(mode)], items = ocWItems(mode), x = items.find(i => i.key + '|' + i.r.id === id); if (!x) return '';
   const k = Math.max(0, (OC.wCats || []).indexOf(x.cat || '(구분 없음)')), col = OW_COL[k % OW_COL.length];
@@ -14106,7 +14133,8 @@ function ocWorkPick(mode, id) {   /* v18.76 고른 업무 = 오른쪽 칸 맨 �
     <div class="owp-sh">👤 담당자 ${x.who.length}명</div>${x.who.length ? x.who.map(prof).join('') : '<div class="owp-none">아직 배정된 사람이 없습니다 · ✏ 편집에서 담당자를 넣으세요</div>'}</div><div class="owp-div"></div>`; }
 function owApplySel(scroll) { const id = OC.wSel, cv = $('#ocCv');
   document.querySelectorAll('#oc [data-owj], #oc .owt-i').forEach(e => e.classList.toggle('sel', !!id && (e.dataset.owj || e.dataset.owsel) === id)); cv?.classList.toggle('ow-hassel', !!id);
-  if (scroll && id && cv) { const c = [...cv.querySelectorAll('[data-owj]')].find(e => e.dataset.owj === id), v = $('#ocView'); if (c && v) { const r = c.getBoundingClientRect(), vr = v.getBoundingClientRect(); v.scrollBy({ top:r.top - vr.top - v.clientHeight / 2 + r.height / 2, behavior:'smooth' }); } }
+  if (scroll && id && cv && ocPan()) { const c = [...cv.querySelectorAll('[data-owj]')].find(e => e.dataset.owj === id), v = $('#ocView'); if (c && v) { const r = c.getBoundingClientRect(), vr = v.getBoundingClientRect(); if (OC.z < .8) { const f = .9 / OC.z; OC.x = v.clientWidth / 2 - (r.left + r.width / 2 - vr.left - OC.x) * f; OC.y = v.clientHeight / 2 - (r.top + r.height / 2 - vr.top - OC.y) * f; OC.z *= f; } else { OC.x += vr.left + v.clientWidth / 2 - (r.left + r.width / 2); OC.y += vr.top + v.clientHeight / 2 - (r.top + r.height / 2); } OC.uAuto = false; cv.classList.add('anim'); setTimeout(() => cv.classList.remove('anim'), 260); ocApply(); } }   /* v18.85 트리에서 고르면 그 카드로 이동 · 작으면 90% 로 확대 */
+  else if (scroll && id && cv) { const c = [...cv.querySelectorAll('[data-owj]')].find(e => e.dataset.owj === id), v = $('#ocView'); if (c && v) { const r = c.getBoundingClientRect(), vr = v.getBoundingClientRect(); v.scrollBy({ top:r.top - vr.top - v.clientHeight / 2 + r.height / 2, behavior:'smooth' }); } }
   if (!scroll && id) { const ti = [...document.querySelectorAll('#oc .owt-i')].find(e => e.dataset.owsel === id); if (ti) { ti.closest('details').open = true; const tb = ti.closest('.ow-tree'), r = ti.getBoundingClientRect(), br = tb.getBoundingClientRect(); if (r.top < br.top + 40 || r.bottom > br.bottom) tb.scrollBy({ top:r.top - br.top - tb.clientHeight / 2, behavior:'smooth' }); } }
   ocSide(OC.sel); }
 document.addEventListener('toggle', e => { const d = e.target; if (d?.dataset?.owtg) OC.wOpen[d.dataset.owtg] = d.open; }, true);
@@ -14121,7 +14149,7 @@ function ocWorkSide(mode, hov) {   /* v18.70 사용자 지시 "일반업무 · �
       <span class="ow-sn"><strong>${r.t}</strong>건${r.l ? ` <em class="l">지남 ${r.l}</em>` : ''}${r.s ? ` <em class="s">7일 ${r.s}</em>` : ''}</span>
       <span class="ow-sbar"><s class="l" style="width:${r.l / mx * 100}%"></s><s class="s" style="width:${r.s / mx * 100}%"></s><s style="width:${(r.t - r.l - r.s) / mx * 100}%"></s></span></button>`).join('') || `<div class="empty">${esc(S.label)} 이 없습니다</div>`}</div>
     ${OC.wWho || OC.wK ? '<button class="btn sm ow-sall" data-owreset>✕ 거르기 풀고 모두 보기</button>' : ''}<p class="ow-shint">이름 = 그 사람 업무만 · 카드의 이름표 = 그 부서원 화면 · 카드 = 담당자 보기 · 두 번 = 편집</p>`; }
-document.addEventListener('click', e => { const t = e.target; if (!t.closest?.('#oc')) return;
+document.addEventListener('click', e => { const t = e.target; if (!t.closest?.('#oc')) return; if (OC.noClick && Date.now() - OC.noClick < 250 && t.closest('.oc-cv')) return;   /* v18.85 끌고 난 직후 카드 클릭 무시 */
   if (t.closest('[data-ocside]')) { const on = !ocNoSide(); try { localStorage.setItem('dept-oc-noside', on ? '1' : '0'); } catch (_) {} const o = $('#oc'); o.classList.toggle('noside', on); const b = t.closest('[data-ocside]'); b.classList.toggle('on', !on); b.textContent = on ? '◧ 정보 칸 보기' : '◨ 정보 칸 접기'; OC.auto = true; return requestAnimationFrame(() => ocOne() ? ocFitOne() : ocApply()); }
   const a = t.closest('[data-owall]'); if (a) { OC.wAll = a.dataset.owall === '1'; return render(); }
   const wk = t.closest('[data-owk]'); if (wk) { OC.wK = OC.wK === wk.dataset.owk ? '' : wk.dataset.owk; return render(); }
@@ -14132,7 +14160,7 @@ document.addEventListener('click', e => { const t = e.target; if (!t.closest?.('
   const ed = t.closest('[data-owedit]'); if (ed) { const [k, id] = ed.dataset.owedit.split('|'); return openEdit(k, id); }
   const pf = t.closest('[data-owprof]'); if (pf) return openProfile(pf.dataset.owprof);
   const j = t.closest('[data-owj]'); if (j && !t.closest('[data-prof]')) { if (e.detail >= 2) { const [k, id] = j.dataset.owj.split('|'); return openEdit(k, id); } OC.wSel = OC.wSel === j.dataset.owj ? '' : j.dataset.owj; return owApplySel(false); } });
-document.addEventListener('input', e => { if (e.target.id !== 'owQ') return; OC.wQ = e.target.value; clearTimeout(OC.wQT); OC.wQT = setTimeout(() => { const cv = $('#ocCv'); if (cv) { cv.innerHTML = ocWorkHtml(ocMode()); const s = $('#owSum'); if (s) s.innerHTML = OC.wSum; const tr = $('#owTree'); if (tr) tr.innerHTML = ocWorkTree(ocMode()); ocSide(OC.sel); ocFitOne(); } }, 250); });
+document.addEventListener('input', e => { if (e.target.id !== 'owQ') return; OC.wQ = e.target.value; clearTimeout(OC.wQT); OC.wQT = setTimeout(() => { const cv = $('#ocCv'); if (cv) { cv.innerHTML = ocWorkHtml(ocMode()); const s = $('#owSum'); if (s) s.innerHTML = OC.wSum; const tr = $('#owTree'); if (tr) tr.innerHTML = ocWorkTree(ocMode()); ocSide(OC.sel); ocPan() ? ocFit() : ocFitOne(); } }, 250); });
 function projTreeHtml() {
   const ps = projData(), card = OC.card;
   ps.forEach(p => p.mem.forEach(m => { if (!OC.people.has(m.name)) OC.people.set(m.name, { name:m.name, title:m.field || '', unit:m.grp || '', color:'#64748b' }); }));
@@ -14496,7 +14524,7 @@ function orgClick(e) {
   const z = e.target.closest('[data-oc]');
   if (z && GLB.g && $('#ocView')?.classList.contains('globe') && ['in', 'out', 'fit', 'one'].includes(z.dataset.oc)) { const a = z.dataset.oc, pv = GLB.g.pointOfView();   // 지구본: 확대 · 축소 · 처음 보기
     return a === 'in' ? glbFly(pv.lat, pv.lng, Math.max(.08, pv.altitude * .6), 500) : a === 'out' ? glbFly(pv.lat, pv.lng, Math.min(4, pv.altitude * 1.6), 500) : glbFly(25, 85, 2.1); }
-  if (z) { const a = z.dataset.oc; if (ocMode() === 'unit' && a !== 'full') { const c = $('#ocCv'); c?.classList.add('anim'); clearTimeout(OC.animT); OC.animT = setTimeout(() => c?.classList.remove('anim'), 260); }   /* v18.83 단추 확대 · 전체 보기 = 부드럽게 */
+  if (z) { const a = z.dataset.oc; if (ocPan() && a !== 'full') { const c = $('#ocCv'); c?.classList.add('anim'); clearTimeout(OC.animT); OC.animT = setTimeout(() => c?.classList.remove('anim'), 260); }   /* v18.83 단추 확대 · 전체 보기 = 부드럽게 */
     if (a === 'in') return ocZoom(1.2); if (a === 'out') return ocZoom(1 / 1.2); if (a === 'fit') return ocFit();
     if (a === 'one') { OC.z = 1; OC.x = 16; OC.y = 12; if (ocFlow()) { OC.auto = false; $('#ocView').scrollTop = 0; } return ocApply(); }
     if (a === 'full') { const o = $('#oc'); return document.fullscreenElement ? document.exitFullscreen() : o?.requestFullscreen?.(); } }
