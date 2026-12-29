@@ -3105,7 +3105,7 @@ function recLabel(key, f) {
  * ===================================================================== */
 let root = null;
 /* 서버 모드: http(s):// 로 접속하면 server.py 의 REST API 사용 (폴더 선택 불필요). file:// 로 열면 폴더 모드 */
-const APP_VERSION = '2026-12-29.3';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
+const APP_VERSION = '2026-12-29.4';                     // 서버의 dashboard.html 버전과 비교해 새 버전 안내
 const SERVER_URL = 'http://localhost:8080';
 // 부서원 PC 사본(file://)이 접속을 시도할 서버 — 서버가 배포 파일을 만들 때 'PC 이름 주소, IP 주소' 순으로 자동 기록함
 const DEFAULT_SERVERS = ['http://ASEUNGWOOK-B01:8080', 'http://65.3.30.234:8080'];
@@ -12814,8 +12814,10 @@ const dateDesc = (da, db) => (!da) - (!db) || (db || '').localeCompare(da || '')
 const tsDate = r => isoD(r.fields['발표일']) || isoD(r.fields['시작일']) || isoD(r.fields['종료일']);
 function sortRecs(s, arr) {
   if (s?.key === 'task') { const ti = r => { const i = TASK_TYPES.indexOf(normType(r.fields['유형'])); return i < 0 ? 9 : i; };
-    const cr = r => r.meta?.createdAt || '', newest = (a, b) => TASK_NEWEST.has(normType(a.fields['유형'])) ? (cr(a) < cr(b) ? 1 : cr(a) > cr(b) ? -1 : 0) : 0;   // To Do · 기술공유 · 그룹장 요청: 최신 등록이 위
-    return [...arr].sort((a, b) => ti(a) - ti(b) || newest(a, b) || (normType(a.fields['유형']) === '기술공유' ? dateDesc(tsDate(a), tsDate(b)) : 0) || a.order - b.order); }
+    const cr = r => r.meta?.createdAt || '', newest = (a, b) => cr(a) < cr(b) ? 1 : cr(a) > cr(b) ? -1 : 0;
+    /* v18.81→v18.82 메일 4번 "상세 List 는 날짜별 최신이 상단": 유형 안에서 날짜(기술공유 = 발표일 · 그 외 = 시작일, 없으면 종료일) 최신이 위 → 같은 날짜면 최신 등록이 위 · 날짜 없는 행은 아래 */
+    const td = r => normType(r.fields['유형']) === '기술공유' ? tsDate(r) : isoD(r.fields['시작일']) || isoD(r.fields['종료일']);
+    return [...arr].sort((a, b) => ti(a) - ti(b) || dateDesc(td(a), td(b)) || newest(a, b) || a.order - b.order); }
   if (s?.key === 'techshare') return [...arr].sort((a, b) => dateDesc(tsDate(a), tsDate(b)) || a.order - b.order);
   if (s?.key !== 'notice') return arr;
   return [...arr].sort((a, b) => (b.fields['일자'] || '').localeCompare(a.fields['일자'] || '') || (b.order - a.order));
